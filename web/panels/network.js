@@ -277,7 +277,8 @@
 
       const fs = L.compact ? 10 : 11;
       // węzły wskaźników
-      const focus = st.score.reduce((b, v, i) => Math.abs(v) > Math.abs(st.score[b]) ? i : b, 0);
+      const fi = S.focus ? S.assets.findIndex(a => a.sym === S.focus) : -1;
+      const focus = fi >= 0 ? fi : st.score.reduce((b, v, i) => Math.abs(v) > Math.abs(st.score[b]) ? i : b, 0);
       for (let k = 0; k < NI; k++) {
         const x = L.ix[k], y = L.iy[k];
         let mean = 0; for (let a = 0; a < NA; a++) mean += st.ind[a * NI + k]; mean /= NA;
@@ -358,7 +359,7 @@
         c.fillStyle = C.ink; c.font = `600 ${fs}px ${FONT}`; c.fillText(String(st.alive), 250, 21);
       }
       c.textAlign = 'right'; c.font = `10px ${FONT}`; c.fillStyle = C.dim;
-      c.fillText('fokus · max |score|', w - 10, 8);
+      c.fillText(fi >= 0 ? 'fokus · wybrana spółka' : 'fokus · max |score|', w - 10, 8);
       const fa = S.assets[focus], fsc = st.score[focus];
       c.font = `600 ${fs}px ${FONT}`; c.fillStyle = fsc >= 0 ? C.buy : C.sell;
       c.fillText(`${fa.sym} ${(fsc >= 0 ? '+' : '') + fsc.toFixed(2)} / próg 0.38`, w - 10, 21);

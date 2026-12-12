@@ -47,7 +47,7 @@
 
   function pickSym() {
     const sig = SIM.signals[0];
-    const sym = sig ? sig.sym : SYMBOLS[0];
+    const sym = SIM.focus || (sig ? sig.sym : SYMBOLS[0]);
     if (sym !== st.sym) { st.sym = sym; st.disp = null; st.lastN = 0; st.scroll = 0; st.switchT = 1; }
   }
 
@@ -57,6 +57,7 @@
       pickSym(); rebuild();
       const a = SIM.asset(st.sym); INDICATORS.forEach(n => st.ind[n] = a.ind[n]); st.score = a.score;
       SIM.on('tick', () => { pickSym(); rebuild(); });
+      SIM.on('focus', () => { pickSym(); rebuild(); });
       SIM.on('signal', sig => { pickSym(); rebuild(); st.flash = 1; st.flashSide = sig.side; });
     },
     frame(now, dt) {

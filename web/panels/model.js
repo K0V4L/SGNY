@@ -3,7 +3,7 @@
   const SYMS=SYMBOLS;
   const N=300, K=1.6;
   let o, sim, tabsEl, tabs={};
-  let sym=SYMBOLS[0], pinnedUntil=0, lastTickAt=0, fade=1;
+  let sym=SYMBOLS[0], lastTickAt=0, fade=1;
   let relLo=-0.004, relHi=0.004; // skala Y względem bieżącej ceny (płynne przejścia)
   let sigma=0, rings=[], flash=null, first=true;
   const FS=new Float64Array(900); // wygładzona linia modelu (średnia ruchoma)
@@ -17,11 +17,10 @@
     for(let i=L-N;i<L;i++){const d=h[i]-f[i];s+=d;s2+=d*d}
     const m=s/N; sigma=Math.sqrt(Math.max(0,s2/N-m*m));
   }
-  function select(s,manual){
+  function select(s){
     if(s===sym)return;
     sym=s; fade=0; calc(sim.asset(sym));
     for(const k in tabs)tabs[k].classList.toggle('on',k===sym);
-    if(manual)pinnedUntil=performance.now()+20000;
   }
 
   Panels.register('model',{
@@ -33,14 +32,17 @@
       st.textContent='.mdTab{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;border:1px solid #243047;background:#0b1019cc;color:#6c7a93;cursor:pointer}.mdTab.on{color:#07090f}.mdTab:hover{color:#d7e0ef}';
       body.appendChild(st);
       for(const s of SYMS){const b=document.createElement('button');b.className='mdTab';b.textContent=s;
-        b.onclick=()=>{if(s===sym)pinnedUntil=performance.now()+20000;select(s,true)};
+        // klik: wybierz spółkę dla wszystkich paneli; ponowny klik w wybraną wraca do trybu auto
+        b.title='Pokaż tę spółkę we wszystkich panelach (ponowny klik: auto)';
+        b.onclick=()=>{if(S.focus===s)S.setFocus(null);else{select(s);S.setFocus(s)}};
         tabs[s]=b; tabsEl.appendChild(b)}
       body.appendChild(tabsEl);
       for(const k in tabs){tabs[k].classList.toggle('on',k===sym)}
       calc(S.asset(sym));
+      S.on('focus',f=>{if(f)select(f)});
       S.on('tick',()=>{lastTickAt=performance.now();calc(S.asset(sym))});
       S.on('signal',sig=>{
-        if(performance.now()>pinnedUntil)select(sig.sym,false);
+        if(!S.focus)select(sig.sym);
         if(sig.sym===sym){rings.push({id:sig.id,age:0});}
         flash={side:sig.side,sym:sig.sym,age:0};
       });
@@ -48,7 +50,7 @@
     frame(now,dt){
       const {ctx,w,h}=o; const a=sim.asset(sym); if(!a)return;
       for(const k in tabs){const on=k===sym;tabs[k].style.background=on?C.asset[k]:'';tabs[k].style.borderColor=on?C.asset[k]:'';
-        tabs[k].style.boxShadow=on&&now<pinnedUntil?'0 0 0 1px #d7e0ef':''}
+        tabs[k].style.boxShadow=on&&sim.focus?'0 0 0 1px #d7e0ef':''}
       fade=Math.min(1,fade+dt*2.2);
       ctx.clearRect(0,0,w,h);
       const wide=w>=560;
@@ -145,7 +147,7 @@
         ctx.strokeStyle=C.line;ctx.beginPath();ctx.moveTo(x0-6.5,10);ctx.lineTo(x0-6.5,h-10);ctx.stroke();
         ctx.textAlign='left';ctx.fillStyle=a.color;ctx.font='600 13px ui-monospace,monospace';ctx.fillText(sym,x0+4,18);
         ctx.fillStyle=C.dim;ctx.font='10px ui-monospace,monospace';ctx.textAlign='right';
-        ctx.fillText(now<pinnedUntil?'przypięte '+Math.ceil((pinnedUntil-now)/1000)+'s':'auto',x1,18);
+        ctx.fillText(sim.focus?' · wybrana (klik = auto)':'auto',x1,18);
         const rh=Math.min(30,(h-44)/rows.length);
         rows.forEach((r,i)=>{const yy=40+i*rh;
           ctx.fillStyle='rgba(255,255,255,0.025)';if(i%2===0)ctx.fillRect(x0,yy-rh/2+2,x1-x0,rh-4);
@@ -158,7 +160,7 @@
         for(const it of items){ctx.fillStyle=it[1]?C.dim:it[2];ctx.fillText(it[0],x,yy);x+=ctx.measureText(it[0]).width;
           if(it[1]){ctx.fillStyle=it[2];ctx.fillText(it[1],x,yy);x+=ctx.measureText(it[1]).width}x+=12}
         ctx.fillStyle=rows[4][2];ctx.fillText('ost. sygnał: '+rows[4][1],8,yy+13);
-        ctx.fillStyle=C.dim;ctx.textAlign='right';ctx.fillText(now<pinnedUntil?'przypięte '+Math.ceil((pinnedUntil-now)/1000)+'s':'auto',w-8,yy+13);
+        ctx.fillStyle=C.dim;ctx.textAlign='right';ctx.fillText(sim.focus?'wybrana':'auto',w-8,yy+13);
       }
       // błysk sygnału (obwódka)
       if(flash){const k=1-flash.age/0.9;ctx.strokeStyle=flash.side==='BUY'?C.buy:C.sell;ctx.globalAlpha=k*0.7;ctx.lineWidth=2;

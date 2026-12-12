@@ -7,6 +7,7 @@ Animowany dashboard pokazujący, co robi aplikacja monitorująca akcje spółek 
 - **Stan rynku** w nagłówku: otwarty / przed sesją / po sesji / zamknięty, z odliczaniem do otwarcia lub zamknięcia. Stan bierze się z `marketState` Yahoo, odliczanie z kalendarza NYSE (`MARKET` w `web/live.js`, święta 2026–2027). Poza sesją ceny stoją i nie powstają nowe sygnały. W handlu pozasesyjnym używana jest cena pre/post-market, jeśli jest nowsza.
 - **Wykres historyczny** ze świec Yahoo (`chart`): 1m, 5m, 15m, 1h, 1d, 1wk, EMA20/50, zoom, sygnały sesji.
 - **Własna lista spółek**: przycisk **Spółki** w górnym pasku albo menu **Dane → Spółki do śledzenia…** (⌘E). Wyszukiwarka Yahoo (akcje i ETF-y), od 3 do 12 pozycji, kolejność strzałkami (pierwsza spółka jest domyślna w panelach). Lista jest zapisana w `localStorage` (`sg-symbols-v1`); zapis zaczyna nową sesję papierową. Domyślnie: AAPL, MSFT, NVDA, TSLA, AMZN, META.
+- **Wybór spółki dla wszystkich paneli**: klik w zakładkę spółki w panelu **Okazje** (albo wybór w wykresie historycznym) przełącza na nią księgę, metryki, profil ceny, sieć decyzyjną i wykres. Ponowny klik w wybraną zakładkę wraca do trybu auto (panele idą za najnowszym sygnałem).
 - Sygnały liczone lokalnie z 8 wskaźników na serii notowań; transakcje są **papierowe**. Księga zleceń to najlepszy bid/ask z Yahoo plus model głębszych poziomów (Yahoo nie udostępnia pełnej księgi). To nie jest porada inwestycyjna.
 
 ## Struktura

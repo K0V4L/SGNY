@@ -68,7 +68,8 @@
       stEl=root.querySelector('.hs-st'); ohlc=root.querySelector('.hs-ohlc'); cvWrap=root.querySelector('.hs-cv');
       G=UI.canvas(cvWrap); cvWrap.appendChild(ohlc);
       const sel=root.querySelector('select'); sel.value=st.sym;
-      sel.addEventListener('change',()=>{st.sym=sel.value;load(false)});
+      sel.addEventListener('change',()=>{st.sym=sel.value;load(false);SIM.setFocus(sel.value)});
+      SIM.on('focus',f=>{if(f&&f!==st.sym){st.sym=f;sel.value=f;load(false)}});
       root.querySelector('.hs-iv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.iv=b.dataset.iv;load(false)});
       root.querySelector('.hs-reset').addEventListener('click',()=>{st.view={end:st.data.length,n:Math.min(140,st.data.length)}});
       // zoom kółkiem, przesuwanie przeciąganiem, celownik

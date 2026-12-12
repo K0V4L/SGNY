@@ -1,6 +1,6 @@
-/* Panel: Profil ceny · czas przy cenie (pierwsza spółka z listy) */
+/* Panel: Profil ceny · czas przy cenie (wybrana spółka, w trybie auto pierwsza z listy) */
 {
-  const SYM=SYMBOLS[0], NB=18, TAPE=5, TR=11;
+  let SYM=SYMBOLS[0]; const NB=18, TAPE=5, TR=11;
   let o, sim, a, bw=1, center=0, centerDisp=0;
   const disp=new Map(); // indeks koszyka -> wyświetlana wartość
   const agg=new Map(), seed=new Map(); // seed: lokalny profil z historii startowej (SIM.profile startuje pusty)
@@ -13,9 +13,8 @@
     for(const [k,v] of a.profile){const i=Math.floor(parseFloat(k)/bw);agg.set(i,(agg.get(i)||0)+v)}
   }
 
-  Panels.register('profile',{
-    init(body,S){
-      sim=S; o=UI.canvas(body); a=S.asset(SYM);
+  function setup(sym){
+    SYM=sym; a=sim.asset(SYM); seed.clear(); disp.clear(); tape=[]; first=true; flash=null;
       let lo=Infinity,hi=-Infinity; for(let i=a.hist.length-400;i<a.hist.length;i++){lo=Math.min(lo,a.hist[i]);hi=Math.max(hi,a.hist[i])}
       bw=nice(Math.max((hi-lo)/16,a.price*0.0003));
       // profil startowy z historii (jeśli symulator jeszcze go nie wypełnił)
@@ -23,6 +22,12 @@
       center=centerDisp=Math.floor(a.price/bw); prevPx=priceDisp=a.price;
       for(let i=a.hist.length-TAPE;i<a.hist.length;i++)tape.unshift({p:a.hist[i],d:a.hist[i]-a.hist[i-1],tm:new Date(Date.now()-(a.hist.length-1-i)*200)});
       aggregate();
+  }
+
+  Panels.register('profile',{
+    init(body,S){
+      sim=S; o=UI.canvas(body); setup(SYM);
+      S.on('focus',f=>{const n=f||SYMBOLS[0]; if(n!==SYM)setup(n)});
       S.on('tick',()=>{
         const p=a.price,d=p-prevPx;
         tickCol=d>0?C.buy:d<0?C.sell:C.ink; tickAge=0; prevPx=p;

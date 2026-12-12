@@ -23,8 +23,9 @@
   Panels.register('depth',{
     init(body,S){
       sim=S; o=UI.canvas(body);
-      S.on('signal',sig=>{setSym(sig.sym);flash={side:sig.side,age:0}});
-      S.on('trade',tr=>{const a=S.asset(tr.sym);if(!a)return;setSym(tr.sym);
+      S.on('focus',f=>{if(f)setSym(f)});
+      S.on('signal',sig=>{if(!S.focus)setSym(sig.sym);flash={side:sig.side,age:0}});
+      S.on('trade',tr=>{const a=S.asset(tr.sym);if(!a)return;if(!S.focus)setSym(tr.sym);
         orders.push(simulateFill(a,tr)); if(orders.length>4)orders.shift()});
     },
     frame(now,dt){

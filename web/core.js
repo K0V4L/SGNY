@@ -150,6 +150,8 @@ const SIM = (()=>{
     S.equityHist.push(S.equity); if(S.equityHist.length>H)S.equityHist.shift();
     S.emit('tick',S);
   }
+  // wybrana spółka: null = auto (panele idą za sygnałami), symbol = wszystkie panele pokazują tę spółkę
+  S.focus=null; S.setFocus=sym=>{sym=sym&&S.asset(sym)?sym:null; if(sym===S.focus)return; S.focus=sym; S.emit('focus',sym)};
   S.step=step; S._off=0; S.mode='sim'; S.feed=null; S.threshold=0.38; S.cooldown=6; S.W=null;
   S.run=()=>setInterval(step,S.tickMs);
   // rozbieg symulacji: ~90 s historii, żeby strona otwierała się „w trakcie pracy”

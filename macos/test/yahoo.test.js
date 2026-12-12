@@ -2,14 +2,14 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const yahoo = require('../yahoo');
+const yahoo = require('../providers/yahoo');
 const { newer } = (() => { try { return require('../updater'); } catch { return {}; } })();
 
 // strona (core.js + live.js) w piaskownicy, bez DOM
 function page(extra = {}) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, Intl, Date, Math, Promise, window: {}, ...extra });
   const web = path.join(__dirname, '..', '..', 'web');
-  vm.runInContext(fs.readFileSync(path.join(web, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(web, 'live.js'), 'utf8') +
+  vm.runInContext(['core.js', 'market.js', 'live.js'].map(f => fs.readFileSync(path.join(web, f), 'utf8')).join('\n') +
     '\n;globalThis.SIM=SIM;globalThis.MARKET=MARKET;globalThis.SOURCES=SOURCES;globalThis.SYMBOLS=SYMBOLS;', ctx);
   return ctx;
 }
@@ -43,10 +43,10 @@ test('kalendarz NYSE: stany sesji i święta', () => {
 
 test('feed Yahoo: notowania → ceny, wskaźniki i sygnał tylko przy świeżym notowaniu', async () => {
   let sink = null, n = 0;
-  const round = px => ({ ok: true, t: Date.now(), every: 5000, market: 'REGULAR',
+  const round = px => ({ ok: true, provider: 'yahoo', t: Date.now(), every: 5000, market: 'REGULAR',
     quotes: ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'META'].map(s => ({ sym: s, price: px, time: ++n, bid: px - 0.01, ask: px + 0.01, bidSize: 3, askSize: 1, volume: n * 100, state: 'REGULAR' })) });
-  const sgYahoo = { onQuotes: fn => { sink = fn; }, start: async () => round(100), chart: async () => ({ ok: false }), poll() {} };
-  const ctx = page({ window: { sgYahoo } });
+  const sgData = { onQuotes: fn => { sink = fn; }, start: async () => round(100), chart: async () => ({ ok: false }), poll() {} };
+  const ctx = page({ window: { sgData } });
   const feed = ctx.SOURCES.yahoo.feed;
   assert.equal(await feed.start(1000), true);
   assert.equal(feed.status, 'live'); assert.equal(feed.market, 'REGULAR');
@@ -89,9 +89,8 @@ test('lista spółek: walidacja, limity, zapis', () => {
 
 test('wyszukiwarka (tryb testowy)', async () => {
   process.env.SG_YAHOO_MOCK = '1';
-  delete require.cache[require.resolve('../yahoo')];
-  const y = require('../yahoo');
-  const r = await y.search('micro');
+  const feed = require('../feed');
+  const r = await feed.search('micro');
   assert.equal(r.ok, true); assert.deepEqual(r.items.map(x => x.sym), ['AMD', 'MSFT']);
-  assert.deepEqual((await y.search('')).items, []);
+  assert.deepEqual((await feed.search('')).items, []);
 });

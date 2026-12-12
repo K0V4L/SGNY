@@ -1,26 +1,50 @@
 // Signal Grid US — aplikacja macOS (Electron) opakowująca dashboard sygnałów dla akcji USA.
-// Notowania i historię pobiera proces główny przez yahoo-finance2 (yahoo.js) i przekazuje stronie przez preload.js.
-const { app, BrowserWindow, Menu, shell, Notification, ipcMain, screen, dialog } = require('electron');
+// Notowania i historię pobiera proces główny (feed.js + providers/: Yahoo, EODHD, Twelve Data, Stooq) i przekazuje stronie przez preload.js.
+const { app, BrowserWindow, Menu, shell, Notification, ipcMain, screen, dialog, safeStorage } = require('electron');
 const NAME = 'Signal Grid US';
 const updater = require('./updater');
-const yahoo = require('./yahoo');
+const feed = require('./feed');
 const path = require('path'), fs = require('fs');
 
-const SOURCES = [['auto', 'Auto (Yahoo, inaczej symulacja)'], ['yahoo', 'Yahoo Finance'], ['symulacja', 'Symulacja']];
-const POLL = [2, 5, 10, 15, 30]; // co ile sekund odpytywać Yahoo
+const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
+const POLL = [2, 5, 10, 15, 30]; // co ile sekund odpytywać (dostawcy z limitami mogą wymusić rzadziej)
 const cfgFile = () => path.join(app.getPath('userData'), 'ustawienia.json');
-let cfg = { bounds: { width: 1600, height: 1000 }, source: 'auto', notify: true, minConf: 0.6, autoUpdate: true, pollSec: 5 };
+let cfg = { bounds: { width: 1600, height: 1000 }, source: 'auto', notify: true, minConf: 0.6, autoUpdate: true, pollSec: 5, limits: {}, usage: null };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catch {}
 if (!SOURCES.some(s => s[0] === cfg.source)) cfg.source = 'auto';
 if (!POLL.includes(cfg.pollSec)) cfg.pollSec = 5;
-yahoo.setEvery(cfg.pollSec * 1000);
-// notowania z procesu głównego → strona
-yahoo.onRound(r => { if (win && !win.isDestroyed()) win.webContents.send('sg:yahoo:quotes', r); });
-ipcMain.handle('sg:yahoo:start', (e, syms) => yahoo.start(syms));
-ipcMain.handle('sg:yahoo:chart', (e, sym, iv) => yahoo.chart(sym, iv));
-ipcMain.handle('sg:yahoo:search', (e, q) => yahoo.search(q));
-ipcMain.handle('sg:yahoo:poll', () => { yahoo.pollNow(); return true; });
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
+
+// klucze API (EODHD, Twelve Data, Stooq) — zaszyfrowane safeStorage w pęku kluczy, nigdy nie trafiają do strony
+const keysFile = () => path.join(app.getPath('userData'), 'klucze.bin');
+let keysCache = null;
+function getKeys() {
+  if (keysCache) return keysCache;
+  try { keysCache = safeStorage.isEncryptionAvailable() ? JSON.parse(safeStorage.decryptString(fs.readFileSync(keysFile()))) : {}; } catch { keysCache = {}; }
+  return keysCache;
+}
+function setKeys(upd) {
+  const k = { ...getKeys() };
+  for (const [id, v] of Object.entries(upd || {})) { if (v === null) delete k[id]; else if (typeof v === 'string' && v.trim()) k[id] = v.trim().slice(0, 200); }
+  try { if (!safeStorage.isEncryptionAvailable()) return false; fs.writeFileSync(keysFile(), safeStorage.encryptString(JSON.stringify(k))); keysCache = k; return true; } catch { return false; }
+}
+feed.configure({ keys: getKeys, limits: () => cfg.limits, usage: { ...(cfg.usage || {}), save: u => { cfg.usage = { day: u.day, calls: u.calls }; save(); } } });
+feed.setEvery(cfg.pollSec * 1000);
+// notowania z procesu głównego → strona
+feed.onRound(r => { if (win && !win.isDestroyed()) win.webContents.send('sg:data:quotes', r); });
+ipcMain.handle('sg:data:start', (e, syms, provider) => feed.start(syms, provider));
+ipcMain.handle('sg:data:chart', (e, sym, iv, opts) => feed.chart(sym, iv, opts));
+ipcMain.handle('sg:data:search', (e, q) => feed.search(q));
+ipcMain.handle('sg:data:poll', () => { feed.pollNow(); return true; });
+ipcMain.handle('sg:data:keys', () => feed.info().map(p => ({ id: p.id, label: p.label, needsKey: p.needsKey, hasKey: p.hasKey })));
+ipcMain.handle('sg:keys:info', () => feed.info());
+ipcMain.handle('sg:keys:set', (e, d) => {
+  const ok = d && d.keys && Object.keys(d.keys).length ? setKeys(d.keys) : true;
+  if (d && d.limits) { for (const [id, L] of Object.entries(d.limits)) if (feed.PROVIDERS[id]) cfg.limits[id] = { ...(cfg.limits[id] || {}), ...L }; save(); }
+  if (ok && win) setTimeout(load, 300); // przeładuj, żeby nowy klucz od razu zadziałał
+  return ok;
+});
+ipcMain.handle('sg:keys:open', (e, url) => { if (/^https:\/\/(eodhd\.com|twelvedata\.com|stooq\.com)\//.test(url)) shell.openExternal(url); });
 
 let win;
 function load() { win.loadFile(path.join(__dirname, 'app', 'index.html'), { hash: cfg.source }); }
@@ -63,11 +87,12 @@ function buildMenu() {
     { label: 'Dane', submenu: [
       ...SOURCES.map(([id, label]) => ({ label, type: 'radio', checked: cfg.source === id, click: () => setSource(id) })),
       { type: 'separator' },
-      { label: 'Odświeżanie notowań', submenu: POLL.map(v => ({ label: `co ${v} s`, type: 'radio', checked: cfg.pollSec === v, click: () => { cfg.pollSec = v; save(); yahoo.setEvery(v * 1000); load(); } })) },
+      { label: 'Odświeżanie notowań', submenu: POLL.map(v => ({ label: `co ${v} s`, type: 'radio', checked: cfg.pollSec === v, click: () => { cfg.pollSec = v; save(); feed.setEvery(v * 1000); load(); } })) },
+      { label: 'Klucze API i limity…', accelerator: 'CmdOrCtrl+K', click: openKeysWindow },
       { label: 'Spółki do śledzenia…', accelerator: 'CmdOrCtrl+E', click: () => page('Watch.open()') },
-      { label: 'Pobierz notowania teraz', accelerator: 'Shift+CmdOrCtrl+R', click: () => yahoo.pollNow() },
+      { label: 'Pobierz notowania teraz', accelerator: 'Shift+CmdOrCtrl+R', click: () => feed.pollNow() },
       { type: 'separator' },
-      { label: 'Poza sesją Yahoo odpytywane jest najwyżej co 30 s', enabled: false }
+      { label: 'Poza sesją: Yahoo co 30 s, dostawcy z limitami czekają do otwarcia', enabled: false }
     ] },
     { label: 'Sygnały', submenu: [
       { label: 'Powiadomienia systemowe', type: 'checkbox', checked: cfg.notify, click: m => { cfg.notify = m.checked; save(); } },
@@ -111,6 +136,15 @@ function fitToScreen() {
   const area = screen.getDisplayMatching(win.getBounds()).workArea;
   win.setBounds(area);
   page('Layout.setFit(true)');
+}
+
+let keysWin;
+function openKeysWindow() {
+  if (keysWin) return keysWin.focus();
+  keysWin = new BrowserWindow({ width: 560, height: 720, resizable: true, minimizable: false, parent: win, title: 'Klucze API i limity', backgroundColor: '#0c1019',
+    webPreferences: { preload: path.join(__dirname, 'preload-keys.js'), contextIsolation: true, sandbox: true } });
+  keysWin.setMenu(null); keysWin.loadFile(path.join(__dirname, 'keys.html'));
+  keysWin.on('closed', () => { keysWin = null; });
 }
 
 let tokenWin;
@@ -163,6 +197,7 @@ function create() {
   if (process.env.SG_SMOKE) setTimeout(async () => {
     if (process.env.SG_SMOKE_LAYOUT) { await page("Layout.saveAs('Test A')"); await new Promise(r => setTimeout(r, 400)); const v = Menu.getApplicationMenu().items.find(i => i.label === 'Widok').submenu.items; console.log('LAYOUT_MENU', v.map(i => i.label + (i.submenu ? '[' + i.submenu.items.map(x => x.label).join(',') + ']' : '')).join(' | ')); }
     if (process.env.SG_SMOKE_FIT) { fitToScreen(); await new Promise(r => setTimeout(r, 800)); console.log('FIT', JSON.stringify(win.getBounds()), JSON.stringify(screen.getPrimaryDisplay().workArea), await win.webContents.executeJavaScript('JSON.stringify({fit:Layout.fit,docH:document.documentElement.scrollHeight,winH:innerHeight})')); await win.webContents.capturePage().then(i => fs.writeFileSync('/tmp/fit.png', i.toPNG())); fitToScreen(); await new Promise(r => setTimeout(r, 500)); console.log('UNFIT', JSON.stringify(win.getBounds())); }
+    if (process.env.SG_SMOKE_KEYS) { openKeysWindow(); await new Promise(r => setTimeout(r, 2500)); fs.writeFileSync('/tmp/keys.png', (await keysWin.webContents.capturePage()).toPNG()); console.log('KEYS', await keysWin.webContents.executeJavaScript('document.getElementById("s-twelvedata").textContent+" | "+document.getElementById("d-twelvedata").value+"/"+document.getElementById("m-twelvedata").value')); }
     if (process.env.SG_SMOKE_FOCUS) { await page("[...document.querySelectorAll('.mdTab')][3].click()"); await new Promise(r => setTimeout(r, 3000)); console.log('FOCUS', await page('JSON.stringify({focus:SIM.focus,hist:document.querySelector(".hs-root select").value})')); }
     if (process.env.SG_SMOKE_WATCH) { await page("Watch.open();document.querySelector('.wl input').value='am';document.querySelector('.wl input').dispatchEvent(new Event('input'))"); await new Promise(r => setTimeout(r, 1200)); }
     const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.SG_SMOKE, img.toPNG());

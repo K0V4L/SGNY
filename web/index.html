@@ -114,14 +114,14 @@ html.fit,html.fit body{overflow-y:hidden}
 <main>
   <section class="panel" style="--a:wallet" data-panel="wallet"><header>Portfel · PnL<em>sesja</em></header><div class="body"></div></section>
   <section class="panel" style="--a:model" data-panel="model"><header>Okazje · model vs cena<em>strefy sygnału</em></header><div class="body"></div></section>
-  <section class="panel" style="--a:depth" data-panel="depth"><header>Księga zleceń · gdzie trafia zlecenie<em>bid/ask Yahoo + model głębokości</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:depth" data-panel="depth"><header>Księga zleceń · gdzie trafia zlecenie<em>bid/ask (Yahoo) + model głębokości</em></header><div class="body"></div></section>
   <section class="panel" style="--a:portrait" data-panel="portrait"><header>Portret pozycji<em>ekspozycja na aktywo</em></header><div class="body"></div></section>
   <section class="panel" style="--a:network" data-panel="network"><header>Sieć decyzyjna · wskaźniki → sygnał<em>jak powstaje decyzja</em></header><div class="body"></div></section>
   <section class="panel" style="--a:feed" data-panel="feed"><header>Sygnały i transakcje na żywo<em>strumień</em></header><div class="body"></div></section>
   <section class="panel" style="--a:quant" data-panel="quant"><header>Metryki ilościowe · świece i siła sygnału<em id="qhdr">świeca = 2 s</em></header><div class="body"></div></section>
   <section class="panel" style="--a:edge" data-panel="edge"><header>Istotność przewagi · rozkład wyników<em>zamknięte pozycje</em></header><div class="body"></div></section>
   <section class="panel" style="--a:profile" data-panel="profile"><header>Profil ceny · czas przy cenie<em>wolumen</em></header><div class="body"></div></section>
-  <section class="panel" style="--a:history" data-panel="history"><header>Wykres historyczny · Yahoo Finance<em>kółko: zoom · przeciągnij: przesuń</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:history" data-panel="history"><header>Wykres historyczny<em>kółko: zoom · przeciągnij: przesuń</em></header><div class="body"></div></section>
   <section class="panel" style="--a:heatmap" data-panel="heatmap"><header>Mapa wejść · aktywność<em>ostatnie 60 s</em></header><div class="body"></div></section>
 </main>
 <div class="foot"><span id="note">Sygnały i transakcje są papierowe (bez prawdziwych zleceń) — to podgląd zachowania aplikacji, nie porada inwestycyjna. Notowania Yahoo mogą być opóźnione.</span><span id="sigcount"></span></div>
@@ -170,14 +170,15 @@ html.fit,html.fit body{overflow-y:hidden}
       const src=SOURCES[used], name=src.label.split(' ·')[0];
       SIM.mode='live'; SIM.feed=src.feed; SIM.cooldown=45; SIM.resetLive(); await src.feed.backfill(SIM);
       src.feed.onstatus=s=>{mode.textContent=(label[s]||'ROZŁĄCZONO')+' · '+name.toUpperCase()};
-      mode.textContent=label.live+' · '+name.toUpperCase(); sub.textContent=`notowania: ${name} co ${Math.round(src.feed.every/1000)} s · sygnały liczone lokalnie · handel papierowy`;
+      mode.textContent=label.live+' · '+name.toUpperCase(); const subTxt=()=>{const f=src.feed,b=f.budget; sub.textContent=`notowania: ${name} co ${durTxt(f.every)}${b&&b.perDay?` · limit ${b.used}/${b.perDay} dziś`:''}${f.note?' · '+f.note:''} · sygnały liczone lokalnie · handel papierowy`};
+      subTxt(); setInterval(subTxt,5000);
       $('qhdr').textContent='świeca = 10 ticków (2 s)';
     }else{
       SIM.warmup(); mode.textContent='SYMULACJA'; mode.classList.add('sim');
       sub.textContent='dane symulowane';
-      if(tries.length){const app=!!window.sgYahoo, err=SOURCES.yahoo.feed.error;
-        sub.textContent=app?'dane symulowane · brak odpowiedzi z Yahoo Finance':'dane symulowane · Yahoo Finance działa tylko w aplikacji macOS';
-        note.textContent=app?`Nie udało się pobrać notowań z Yahoo Finance${err?' ('+err+')':''} — sprawdź internet albo wybierz źródło w menu Dane. Do tego czasu działa symulacja.`
+      if(tries.length){const app=!!window.sgData, errs=tries.map(k=>SOURCES[k].feed.error?SOURCES[k].feed.label+': '+SOURCES[k].feed.error:'').filter(Boolean).join(' · ');
+        sub.textContent=app?'dane symulowane · brak odpowiedzi ze źródła danych':'dane symulowane · notowania działają tylko w aplikacji macOS';
+        note.textContent=app?`Nie udało się pobrać notowań${errs?' ('+errs+')':''} — sprawdź internet, klucze API (menu Dane → Klucze API) albo wybierz inne źródło. Do tego czasu działa symulacja.`
           :'Yahoo Finance nie pozwala na zapytania ze zwykłej przeglądarki, więc ten widok pokazuje symulację. Notowania pobiera aplikacja macOS (proces główny Electron).';}
     }
     SIM.run(); draw(); tape(); Panels.start();

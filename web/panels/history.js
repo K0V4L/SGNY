@@ -1,4 +1,4 @@
-/* Panel: Wykres historyczny — świece z Yahoo Finance (yahoo-finance2 chart w procesie głównym, przez window.sgYahoo.chart)
+/* Panel: Wykres historyczny — świece od wybranego dostawcy (proces główny, window.sgData.chart; gdy dostawca nie ma interwału — z Yahoo)
    z zapasową historią symulowaną, gdy aplikacja nie działa w Electron albo Yahoo nie odpowiada */
 {
   // zakresy pobierania są w macos/yahoo.js (Yahoo trzyma świece 1m tylko z ~7 dni, 5m/15m z ~60 dni)
@@ -33,12 +33,12 @@
     st.loading=true; render();
     const want=st.sym+'|'+st.iv;
     try{
-      if(!window.sgYahoo)throw new Error('brak Yahoo w tym widoku');
-      const r=await window.sgYahoo.chart(st.sym,st.iv);
+      if(!window.sgData)throw new Error('brak Yahoo w tym widoku');
+      const r=await window.sgData.chart(st.sym,st.iv);
       if(!r||!r.ok)throw new Error(r&&r.error||'zła odpowiedź');
       if(want!==st.sym+'|'+st.iv)return st.loading=false; // w międzyczasie zmieniono spółkę/interwał
       if(!r.candles.length)throw new Error('brak świec');
-      st.data=r.candles.slice(-1000); st.src='yahoo'; st.err='';
+      st.data=r.candles.slice(-1000); st.src='yahoo'; st.err=''; st.from=r.source||'Yahoo Finance'; st.note=r.note||'';
     }catch(e){ if(want!==st.sym+'|'+st.iv)return st.loading=false; if(st.src!=='yahoo'||!keepView){st.data=synth(); st.src='sim'; st.err=String(e.message||e)} }
     if(!keepView)st.view={end:st.data.length,n:Math.min(140,st.data.length)};
     else st.view.end=Math.min(st.data.length,st.view.end+(st.view.end>=st.data.length-2?99:0));
@@ -47,8 +47,8 @@
   function ema(arr,n){const k=2/(n+1),o=new Float64Array(arr.length);let e=arr[0]?arr[0].c:0;for(let i=0;i<arr.length;i++){e+=(arr[i].c-e)*k;o[i]=e}return o}
   function render(){
     stEl.innerHTML = st.loading?'ładowanie…':
-      st.src==='yahoo'?`<b>Yahoo Finance</b> · ${st.sym} · ${st.iv} · ${st.data.length} świec`:
-      `<b style="color:var(--warn)">historia symulowana</b> · ${window.sgYahoo?'Yahoo nie odpowiada: '+st.err:'Yahoo Finance działa tylko w aplikacji macOS'}`;
+      st.src==='yahoo'?`<b>${st.from||'Yahoo Finance'}</b> · ${st.sym} · ${st.iv} · ${st.data.length} świec${st.note?` <span style="color:var(--warn)">· ${st.note}</span>`:''}`:
+      `<b style="color:var(--warn)">historia symulowana</b> · ${window.sgData?'źródło nie odpowiada: '+st.err:'historia działa tylko w aplikacji macOS'}`;
     [...root.querySelectorAll('.hs-iv button')].forEach(b=>b.setAttribute('aria-pressed',b.dataset.iv===st.iv));
   }
   function geom(){

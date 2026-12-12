@@ -1,13 +1,14 @@
-// Most między stroną a procesem głównym: notowania Yahoo pobiera proces główny (yahoo.js), strona tylko je odbiera.
+// Most między stroną a procesem głównym: notowania pobiera proces główny (feed.js + providers/), strona tylko je odbiera.
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('sgYahoo', {
-  start: symbols => ipcRenderer.invoke('sg:yahoo:start', symbols),
-  chart: (sym, iv) => ipcRenderer.invoke('sg:yahoo:chart', sym, iv),
-  search: q => ipcRenderer.invoke('sg:yahoo:search', q),
-  poll: () => ipcRenderer.invoke('sg:yahoo:poll'),
+contextBridge.exposeInMainWorld('sgData', {
+  start: (symbols, provider) => ipcRenderer.invoke('sg:data:start', symbols, provider),
+  chart: (sym, iv, opts) => ipcRenderer.invoke('sg:data:chart', sym, iv, opts || {}),
+  search: q => ipcRenderer.invoke('sg:data:search', q),
+  poll: () => ipcRenderer.invoke('sg:data:poll'),
+  keys: () => ipcRenderer.invoke('sg:data:keys'),
   onQuotes: fn => {
     const h = (e, r) => fn(r);
-    ipcRenderer.on('sg:yahoo:quotes', h);
-    return () => ipcRenderer.removeListener('sg:yahoo:quotes', h);
+    ipcRenderer.on('sg:data:quotes', h);
+    return () => ipcRenderer.removeListener('sg:data:quotes', h);
   }
 });

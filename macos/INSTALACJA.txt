@@ -19,7 +19,8 @@ Signal Grid US — instalacja na macOS
 5. Uruchom Signal Grid US z Launchpada lub folderu Aplikacje.
 
 W aplikacji:
-- Menu „Dane”: Auto, Yahoo Finance, Symulacja (wybór zapamiętywany) oraz odświeżanie notowań co 2–30 s.
+- Menu „Dane”: Auto, Yahoo Finance, Twelve Data, EODHD, Stooq.pl, Symulacja (wybór zapamiętywany), odświeżanie
+  notowań co 2–30 s oraz „Klucze API i limity…” (⌘K) dla Twelve Data, EODHD i Stooq.
   Yahoo nie ma strumienia na żywo, więc aplikacja odpytuje notowania co kilka sekund. Poza sesją ceny stoją —
   stan rynku (otwarty / przed sesją / po sesji / zamknięty) widać w nagłówku.
 - Menu „Sygnały”: powiadomienia systemowe macOS o sygnałach KUP/SPRZEDAJ (maks. 1 na 20 s) i próg pewności.

@@ -1,5 +1,5 @@
 /* ===== OKNO „SPÓŁKI”: wybór akcji do śledzenia i generowania sygnałów =====
-   Lista jest w localStorage (WATCH w core.js). Wyszukiwarka korzysta z Yahoo przez proces główny (window.sgYahoo.search);
+   Lista jest w localStorage (WATCH w core.js). Wyszukiwarka działa przez proces główny (Yahoo lub Twelve Data) (window.sgData.search);
    bez aplikacji (wersja web) można wpisać sam ticker. Zapis przeładowuje stronę, bo zmienia się zestaw paneli i sesja papierowa. */
 const Watch=(()=>{
   const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -38,7 +38,7 @@ const Watch=(()=>{
     $('.cnt').textContent=`${list.length} z ${WATCH.MAX} (najmniej ${WATCH.MIN}) · pierwsza spółka jest domyślna w panelach`;
     const same=list.map(x=>x.sym).join()===SYMBOLS.join();
     $('[type=submit]').disabled=same||list.length<WATCH.MIN;
-    $('input').disabled=list.length>=WATCH.MAX; $('input').placeholder=list.length>=WATCH.MAX?`Limit ${WATCH.MAX} spółek — usuń którąś, aby dodać`:(window.sgYahoo?'Szukaj: nazwa lub ticker (np. AMD, Coca-Cola, SPY)':'Wpisz ticker (np. AMD) i Enter');
+    $('input').disabled=list.length>=WATCH.MAX; $('input').placeholder=list.length>=WATCH.MAX?`Limit ${WATCH.MAX} spółek — usuń którąś, aby dodać`:(window.sgData?'Szukaj: nazwa lub ticker (np. AMD, Coca-Cola, SPY)':'Wpisz ticker (np. AMD) i Enter');
   }
   function showResults(msg){
     const r=$('.res');
@@ -56,11 +56,11 @@ const Watch=(()=>{
   }
   async function search(q){
     const n=++qn; q=q.trim(); if(!q){results=[];showResults();return}
-    if(!window.sgYahoo){const s=q.toUpperCase(); results=WATCH.RE.test(s)?[{sym:s,name:'(bez sprawdzania — wersja web)'}]:[]; sel=0; showResults(results.length?'':'Wpisz sam ticker, np. AMD'); return}
+    if(!window.sgData){const s=q.toUpperCase(); results=WATCH.RE.test(s)?[{sym:s,name:'(bez sprawdzania — wersja web)'}]:[]; sel=0; showResults(results.length?'':'Wpisz sam ticker, np. AMD'); return}
     showResults('Szukam…');
-    let r; try{r=await window.sgYahoo.search(q)}catch(e){r={ok:false,error:e.message}}
+    let r; try{r=await window.sgData.search(q)}catch(e){r={ok:false,error:e.message}}
     if(n!==qn)return;
-    if(!r||!r.ok){results=[];showResults('Wyszukiwarka Yahoo nie odpowiada'+(r&&r.error?': '+r.error:''));return}
+    if(!r||!r.ok){results=[];showResults('Wyszukiwarka nie odpowiada'+(r&&r.error?': '+r.error:''));return}
     results=r.items.filter(x=>!list.some(y=>y.sym===x.sym)); sel=results.length?0:-1;
     showResults(results.length?'':'Brak akcji ani ETF-ów pasujących do „'+q+'”');
   }
@@ -77,7 +77,7 @@ const Watch=(()=>{
     inp.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>search(inp.value),250)});
     inp.addEventListener('keydown',e=>{
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!results.length)return;e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+results.length)%results.length;showResults()}
-      else if(e.key==='Enter'){e.preventDefault();if(results[sel])add(results[sel]);else if(!window.sgYahoo)search(inp.value).then(()=>add(results[0]))}
+      else if(e.key==='Enter'){e.preventDefault();if(results[sel])add(results[sel]);else if(!window.sgData)search(inp.value).then(()=>add(results[0]))}
       else if(e.key==='Escape'&&!$('.res').hidden){e.stopPropagation();results=[];showResults()}});
     $('.res').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b)add(results[+b.dataset.add])});
     $('ol').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;

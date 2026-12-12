@@ -2,8 +2,14 @@
 
 Animowany dashboard pokazujący, co robi aplikacja monitorująca akcje spółek z USA: skąd biorą się sygnały KUP/SPRZEDAJ, jak wpływają na portfel i jak wygląda rynek w tej chwili. Wzorowany na Signal Grid Crypto (`K0V4L/signal-grid`).
 
-- **Dane**: [yahoo-finance2](https://github.com/gadicc/yahoo-finance2) 4.x, pobierane w **procesie głównym Electron** (`macos/yahoo.js`) i przekazywane stronie przez `macos/preload.js` (`window.sgYahoo`).
-- Yahoo nie daje strumienia na żywo jak Binance, więc notowania (`quote`) są **odpytywane co 5 s** (menu **Dane → Odświeżanie notowań**: 2–30 s). Poza sesją co najwyżej co 30 s.
+- **Źródła danych** (menu **Dane**, wszystkie pobierane w **procesie głównym Electron**, klucze nie trafiają do strony):
+  | Źródło | Klucz | Notowania | Historia | Limity (darmowy plan) |
+  |---|---|---|---|---|
+  | Yahoo Finance ([yahoo-finance2](https://github.com/gadicc/yahoo-finance2) 4.x) | nie | co 5 s (2–30 s) | 1m–1wk | brak jawnych |
+  | [Twelve Data](https://twelvedata.com/docs) | tak | `/quote` (z ceną pozasesyjną) | `/time_series` 1m–1wk | 800 kredytów/dzień, 8/min, 1 kredyt na symbol |
+  | [EODHD](https://eodhd.com/financial-apis/) | tak | `/real-time`, opóźnienie 15–20 min | `/intraday` 1m/5m/1h, `/eod` 1d/1wk | ok. 20 wywołań/dzień, 1 na ticker, intraday 5 |
+  | Stooq.pl (CSV) | tak, od 2026 (`apikey`) | `/q/l/` jedno zapytanie dla wszystkich | `/q/d/l/` tylko 1d/1wk | limity IP, najwyżej 2 zapytania/min |
+  Klucze i limity ustawia się w **Dane → Klucze API i limity…** (⌘K); są szyfrowane w pęku kluczy macOS. Odstęp odpytywania dostawców z limitami wynika z budżetu (dzienny limit rozłożony na 6,5 h sesji z 20% zapasu na historię), a poza sesją czekają do otwarcia. Historia, której dostawca nie ma (albo gdy kończy się limit), przychodzi z Yahoo i panel to pokazuje. Historia startowa i wyszukiwarka spółek korzystają z Yahoo (Twelve Data ma własną darmową wyszukiwarkę), żeby nie zużywać limitów. Tryb **Auto** próbuje po kolei: Yahoo, Twelve Data, EODHD, Stooq, symulacja.
 - **Stan rynku** w nagłówku: otwarty / przed sesją / po sesji / zamknięty, z odliczaniem do otwarcia lub zamknięcia. Stan bierze się z `marketState` Yahoo, odliczanie z kalendarza NYSE (`MARKET` w `web/live.js`, święta 2026–2027). Poza sesją ceny stoją i nie powstają nowe sygnały. W handlu pozasesyjnym używana jest cena pre/post-market, jeśli jest nowsza.
 - **Wykres historyczny** ze świec Yahoo (`chart`): 1m, 5m, 15m, 1h, 1d, 1wk, EMA20/50, zoom, sygnały sesji.
 - **Własna lista spółek**: przycisk **Spółki** w górnym pasku albo menu **Dane → Spółki do śledzenia…** (⌘E). Wyszukiwarka Yahoo (akcje i ETF-y), od 3 do 12 pozycji, kolejność strzałkami (pierwsza spółka jest domyślna w panelach). Lista jest zapisana w `localStorage` (`sg-symbols-v1`); zapis zaczyna nową sesję papierową. Domyślnie: AAPL, MSFT, NVDA, TSLA, AMZN, META.
@@ -21,7 +27,10 @@ Animowany dashboard pokazujący, co robi aplikacja monitorująca akcje spółek 
 | `web/layout.js` | układ okien: przeciąganie, zmiana rozmiaru, zamykanie, menu Panele, zapisane układy |
 | `web/index.html` | układ strony, nagłówek ze stanem rynku, start (wybór źródła) |
 | `macos/main.js` | aplikacja Electron: menu Dane / Sygnały / Widok / Aktualizacje, powiadomienia |
-| `macos/yahoo.js` | odpytywanie Yahoo (`quote`, `chart`, `search`), normalizacja notowań, tryb testowy `SG_YAHOO_MOCK=1` |
+| `macos/feed.js` | odpytywanie notowań, budżet zapytań, pamięć podręczna historii, zapas z Yahoo |
+| `macos/providers/*.js` | dostawcy: Yahoo (tryb testowy `SG_YAHOO_MOCK=1`), Twelve Data, EODHD, Stooq |
+| `macos/keys.html` | okno kluczy API i limitów |
+| `web/market.js` | kalendarz NYSE, wspólny dla strony i procesu głównego |
 | `macos/updater.js` | aktualizacje z GitHub Releases |
 
 ## Okna paneli

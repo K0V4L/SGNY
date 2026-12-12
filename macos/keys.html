@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Klucze API i limity</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>body{margin:0;padding:18px 20px;background:#0c1019;color:#d7e0ef;font:13px/1.5 -apple-system,system-ui,sans-serif}
+h1{font-size:15px;margin:0 0 6px}p{color:#9aa7bd;margin:0 0 10px}a{color:#8f7bff;cursor:pointer}
+fieldset{border:1px solid #243047;border-radius:9px;margin:0 0 12px;padding:10px 12px}legend{font-weight:700;padding:0 6px}
+label{display:block;color:#9aa7bd;font-size:12px;margin:6px 0 3px}
+input{box-sizing:border-box;font:13px ui-monospace,Menlo,monospace;padding:7px 9px;border-radius:7px;border:1px solid #243047;background:#111827;color:#d7e0ef}
+input[type=password]{width:100%}input[type=number]{width:110px}
+.lim{display:flex;gap:16px;flex-wrap:wrap}.st{font-size:12px;color:#9aa7bd;margin-top:4px}.st b{color:#37e2a6;font-weight:600}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+button{font:600 13px -apple-system,system-ui;padding:7px 14px;border-radius:7px;border:1px solid #243047;background:#111827;color:#d7e0ef;cursor:pointer}
+button.p{background:#8f7bff;border-color:#8f7bff;color:#07090f}button.x{font-size:11px;padding:3px 8px;margin-left:6px}
+#msg{color:#9aa7bd;min-height:18px;margin-right:auto;align-self:center}</style></head>
+<body><h1>Klucze API i limity źródeł danych</h1>
+<p>Klucze są szyfrowane w pęku kluczy macOS i używa ich tylko proces główny aplikacji. Puste pole = bez zmian. Limity ustaw zgodnie ze swoim planem — aplikacja dobiera do nich odstęp odpytywania.</p>
+<fieldset><legend>EODHD (EOD Historical Data)</legend>
+  <label for="k-eodhd">Klucz API <a data-url="https://eodhd.com/register">załóż konto</a></label><input id="k-eodhd" type="password" autocomplete="off" spellcheck="false" placeholder="np. 65f0…">
+  <div class="st" id="s-eodhd"></div>
+  <div class="lim"><div><label for="d-eodhd">Wywołań dziennie</label><input id="d-eodhd" type="number" min="1" step="1"></div></div>
+  <div class="st">Darmowy plan: 20 wywołań dziennie, każdy ticker w notowaniach to 1 wywołanie, historia śróddzienna 5 wywołań.</div>
+</fieldset>
+<fieldset><legend>Twelve Data</legend>
+  <label for="k-twelvedata">Klucz API <a data-url="https://twelvedata.com/pricing">załóż konto</a></label><input id="k-twelvedata" type="password" autocomplete="off" spellcheck="false">
+  <div class="st" id="s-twelvedata"></div>
+  <div class="lim"><div><label for="d-twelvedata">Kredytów dziennie</label><input id="d-twelvedata" type="number" min="1" step="1"></div>
+    <div><label for="m-twelvedata">Kredytów na minutę</label><input id="m-twelvedata" type="number" min="1" step="1"></div></div>
+  <div class="st">Darmowy plan: 800 dziennie i 8 na minutę; 1 kredyt na każdy symbol w notowaniach.</div>
+</fieldset>
+<fieldset><legend>Stooq.pl</legend>
+  <label for="k-stooq">Klucz API (wymagany do pobierania CSV) <a data-url="https://stooq.com/q/d/?s=spy.us&amp;get_apikey">pobierz klucz</a></label><input id="k-stooq" type="password" autocomplete="off" spellcheck="false">
+  <div class="st" id="s-stooq"></div>
+  <div class="lim"><div><label for="m-stooq">Zapytań na minutę</label><input id="m-stooq" type="number" min="1" step="1"></div></div>
+  <div class="st">Stooq ogranicza zapytania z jednego adresu IP — lepiej odpytywać rzadko. Historia tylko dzienna i tygodniowa.</div>
+</fieldset>
+<div class="row"><span id="msg"></span><button id="cancel">Anuluj</button><button id="ok" class="p">Zapisz</button></div>
+<script src="keys.js"></script></body></html>

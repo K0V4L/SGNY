@@ -140,7 +140,7 @@ updater.U.onchange = U => { buildMenu(); showUpdate(U); };
 
 function create() {
   win = new BrowserWindow({
-    ...cfg.bounds, minWidth: 900, minHeight: 600, title: NAME, backgroundColor: '#07090f',
+    ...cfg.bounds, minWidth: 900, minHeight: 600, title: NAME, backgroundColor: '#07090f', icon: path.join(__dirname, 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   win.on('page-title-updated', e => e.preventDefault()); // tytuł okna zawsze „Signal Grid US”
@@ -171,7 +171,9 @@ function create() {
 }
 
 app.setName(NAME);
-app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: app.getVersion() });
+app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: app.getVersion(), iconPath: path.join(__dirname, 'icon.png') });
+// przy uruchomieniu ze źródeł (npm start) Dock pokazuje ikonę Electron — podmieniamy na naszą
+app.whenReady().then(() => { if (!app.isPackaged && app.dock) { try { app.dock.setIcon(path.join(__dirname, 'icon.png')); } catch {} } });
 app.whenReady().then(() => { buildMenu(); create(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) create(); }); });
 app.on('window-all-closed', () => app.quit());
 // pobrana aktualizacja instaluje się przy zamknięciu

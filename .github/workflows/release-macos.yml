@@ -60,7 +60,7 @@ jobs:
         run: |
           VER="${{ steps.ver.outputs.ver }}"
           NOTES="$(git log -1 --pretty=%B)"
-          gh release create "v$VER" macos/out/Signal-Grid-US-macOS-arm64.zip macos/out/Signal-Grid-US-macOS-x64.zip macos/INSTALACJA.txt \
+          gh release create "v$VER" macos/out/Signal-Grid-US-macOS-arm64.zip macos/out/Signal-Grid-US-macOS-x64.zip macos/INSTALACJA.txt macos/LEGENDA.txt \
             --title "Signal Grid US $VER" \
             --notes "$NOTES" \
             --target "${{ github.sha }}"

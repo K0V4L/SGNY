@@ -1,0 +1,209 @@
+SIGNAL GRID US — LEGENDA OKIEN
+==============================
+
+Opis każdego elementu ekranu: co pokazuje, skąd biorą się dane i jak to czytać.
+Kolory w całej aplikacji: zielony = kupno / wzrost / zysk, czerwony = sprzedaż / spadek / strata,
+fioletowy = model i elementy wybrane, żółty = bieżąca cena i ostrzeżenia.
+
+UWAGA: sygnały i transakcje są PAPIEROWE (bez prawdziwych zleceń). To podgląd działania
+aplikacji, a nie porada inwestycyjna. Notowania mogą być opóźnione (EODHD i Stooq o 15–20 min).
+
+
+------------------------------------------------------------
+JAK POWSTAJE SYGNAŁ (wspólne dla wszystkich okien)
+------------------------------------------------------------
+Dla każdej śledzonej spółki aplikacja liczy 8 wskaźników z serii notowań. Każdy ma wartość
+od -1 (silnie „sprzedaj”) do +1 (silnie „kup”):
+
+  Wskaźnik      Waga   Co mierzy
+  RSI           12%    wykupienie/wyprzedanie (wysoki RSI → w stronę sprzedaży)
+  MACD          16%    różnica średnich EMA względem linii sygnału
+  Momentum      18%    zmiana ceny z ostatnich ~12 notowań względem zmienności
+  Z-score       20%    odchylenie ceny od „ceny modelu” (powrót do średniej)
+  Wolumen        8%    czy obrót jest wyższy niż zwykle (wzmacnia kierunek momentum)
+  Imbalans OB   14%    przewaga ofert kupna nad sprzedażą (wielkości bid/ask)
+  Przepływ       8%    obrót przy wzrostach kontra obrót przy spadkach (reguła ticku)
+  Trend          4%    zmiana ceny z ostatnich ~120 notowań
+
+SCORE = ważona suma wskaźników, przycięta do zakresu -1…+1.
+SYGNAŁ powstaje, gdy |score| przekroczy próg 0,38:
+  score > +0,38 → KUP, score < -0,38 → SPRZEDAJ.
+PEWNOŚĆ = |score| × 1,4 (najwyżej 99%).
+Po sygnale ta sama spółka ma przerwę (45 s przy danych na żywo, 6 s w symulacji).
+Przy danych na żywo sygnał powstaje tylko przy NOWYM notowaniu — gdy cena stoi
+(np. poza sesją), sygnałów nie ma.
+
+Transakcja papierowa: wielkość = 8% kapitału × pewność. Sygnał w przeciwną stronę
+najpierw zamyka otwartą pozycję (to jest „zamknięcie” liczone w statystykach).
+
+
+------------------------------------------------------------
+PASEK GÓRNY
+------------------------------------------------------------
+• Logo i nazwa, pod spodem: źródło danych, co ile odświeżane są notowania, zużycie
+  dziennego limitu (dla Twelve Data / EODHD) i ewentualne uwagi o źródle.
+• Znacznik źródła (czerwona kropka): NOTOWANIA · <ŹRÓDŁO>, PONOWNE ŁĄCZENIE… albo SYMULACJA.
+• STAN RYNKU (NYSE/Nasdaq):
+    RYNEK OTWARTY (zielony)  – sesja 9:30–16:00 czasu nowojorskiego, z odliczaniem do zamknięcia,
+    PRZED SESJĄ / PO SESJI (żółty) – handel pozasesyjny 4:00–9:30 i 16:00–20:00,
+    RYNEK ZAMKNIĘTY (szary) – ceny stoją, odliczanie do otwarcia; święta giełdowe są uwzględnione.
+  Na końcu bieżąca godzina w Nowym Jorku. Napis „brak świeżych notowań od … s” oznacza
+  problem z połączeniem.
+• Źródło – wybór źródła danych (to samo co menu Dane).
+• Kafelki: ceny dwóch spółek z listy ze zmianą dzienną, Kapitał (portfel papierowy, start
+  $100 000), PnL sesji, Skuteczność (odsetek zyskownych zamknięć), liczba sygnałów.
+• Spółki · N – okno wyboru śledzonych spółek (3–12, wyszukiwarka akcji i ETF-ów).
+• Panele – włączanie/wyłączanie okien, zapisane układy, dopasowanie do wysokości okna.
+• Zegar – czas lokalny.
+
+TAŚMA (pasek przewijany pod nagłówkiem)
+  Ostatnie sygnały: ▲ KUP / ▼ SPRZEDAJ, spółka, cena, pewność i trzy wskaźniki, które
+  najbardziej przyczyniły się do decyzji.
+
+
+------------------------------------------------------------
+1. PORTFEL · PnL
+------------------------------------------------------------
+• Duży licznik – zysk/strata sesji w dolarach i procentach (zielony zysk, czerwony strata).
+• Statystyki: KAPITAŁ, ZREALIZ. (zysk z zamkniętych pozycji), SKUTECZN., TRANSAKCJE,
+  ŚR. CZAS (średni czas trzymania pozycji), KUP/SPRZ (proporcja sygnałów).
+• KRZYWA KAPITAŁU – wartość portfela w czasie; linia „start” to kapitał początkowy,
+  „- - szczyt” to najwyższa dotąd wartość.
+• OBSUNIĘCIE – o ile portfel jest poniżej szczytu teraz i najwięcej w tej sesji.
+• PnL OSTATNICH ZAMKNIĘĆ – słupki zysku/straty kolejnych zamkniętych pozycji.
+• Odpływające „+$…” pojawiają się przy każdym zamknięciu.
+
+
+------------------------------------------------------------
+2. OKAZJE · MODEL VS CENA
+------------------------------------------------------------
+• Zakładki spółek (u góry). KLIK = ta spółka we wszystkich oknach (księga, metryki,
+  profil, sieć decyzyjna, wykres historyczny). Ponowny klik w wybraną = tryb „auto”
+  (okna przełączają się same na spółkę z najnowszym sygnałem).
+• Linia ciągła w kolorze spółki – cena. Fioletowa przerywana – „cena modelu”
+  (wygładzona średnia). Pasmo wokół modelu = ±1,6σ (typowe odchylenie).
+• Zielone/czerwone wypełnienie – cena wyszła poza pasmo: poniżej = strefa okazji do kupna,
+  powyżej = strefa sprzedaży.
+• Znaczniki ▲/▼ – sygnały tej spółki; kółka rozchodzące się od ceny – nowy sygnał.
+• Tabela po prawej: Odch. od modelu (%), Odch. w σ, Score, Reżim (trend↑ / trend↓ / range),
+  Ost. sygnał (strona i ile sekund temu). Napis „auto” lub „wybrana” mówi, czy spółka
+  jest przypięta.
+
+
+------------------------------------------------------------
+3. KSIĘGA ZLECEŃ · GDZIE TRAFIA ZLECENIE
+------------------------------------------------------------
+• Schodki: zielone – skumulowane oferty kupna (bid) poniżej ceny, czerwone – oferty
+  sprzedaży (ask) powyżej. Żółta pionowa linia – „mid” (środek między bid i ask).
+• Na górze: spread (różnica bid/ask w punktach bazowych) i imbalans (przewaga strony kupna
+  lub sprzedaży) z paskiem.
+• Kulki – zlecenia papierowe: pokazują, jak głęboko w księgę „wchodzi” transakcja i jaki
+  byłby poślizg (różnica średniej ceny wykonania względem mid).
+• WAŻNE: dostawcy podają tylko najlepszy bid/ask (Yahoo także ich wielkości). Głębsze
+  poziomy są modelem, a nie prawdziwą księgą giełdową.
+
+
+------------------------------------------------------------
+4. PORTRET POZYCJI
+------------------------------------------------------------
+• Radar: każda oś to jedna spółka. Odległość od środka = wielkość pozycji; kolor sektora =
+  strona (zielony long, czerwony short). Obracający się skaner i błysk w środku przy sygnale.
+• Wewnętrzny pierścień „score” – bieżące score spółek.
+• Ekspozycja netto (long minus short), brutto (suma wartości pozycji) i % kapitału.
+• Tabela: AKTYWO, STRONA (LONG/SHORT), WARTOŚĆ, PnL pozycji, WEJŚCIE (cena otwarcia).
+
+
+------------------------------------------------------------
+5. SIEĆ DECYZYJNA · WSKAŹNIKI → SYGNAŁ
+------------------------------------------------------------
+Animowany schemat: spółki (lewa strona) → 8 wskaźników → rdzeń → wyjścia KUP / SPRZEDAJ.
+• Cząsteczki płyną od spółek przez wskaźniki do rdzenia; kolor = kierunek (zielony kup,
+  czerwony sprzedaj), ilość = siła.
+• Węzły wskaźników – kolor i obwódka pokazują wartość wskaźnika dla spółki „w fokusie”.
+• Fokus (prawy górny róg): spółka wybrana w oknie Okazje albo — w trybie auto — spółka
+  z największym |score|; obok jej score i próg 0,38.
+• Pasek na dole – jak blisko progu jest score. Przy sygnale pojawia się etykieta
+  „SYGNAŁ #… KUP/SPRZEDAJ …” i fala z rdzenia.
+• Liczniki: obrót rdzenia, aktywność, liczba cząsteczek (czysto wizualne).
+
+
+------------------------------------------------------------
+6. SYGNAŁY I TRANSAKCJE NA ŻYWO
+------------------------------------------------------------
+Lista najnowszych zdarzeń (najnowsze na górze):
+• SYGNAŁ (▲ KUP / ▼ SPRZEDAJ), AKTYWO, CENA, PEWNOŚĆ (pasek), POWODY (trzy wskaźniki
+  o największym wpływie z ich wkładem), TRANSAKCJA (wartość i status OTWARTA / ZAMKNIĘTA),
+  CZAS. Wiersz pozycji zamkniętej późniejszym sygnałem jest oznaczany.
+
+
+------------------------------------------------------------
+7. METRYKI ILOŚCIOWE · ŚWIECE I SIŁA SYGNAŁU
+------------------------------------------------------------
+• Świece z ostatnich ticków (1 świeca = 10 ticków po 0,2 s = 2 s) z dwiema średnimi EMA
+  i słupkami wolumenu; żółta etykieta – bieżąca cena.
+• Pod spodem SIŁA SYGNAŁU: przebieg score od -1 do +1 z liniami progu ±0,38 i strefami
+  KUP / NEUTRALNIE / SPRZEDAJ; znaczniki w miejscach sygnałów.
+• Tabela wskaźników: bieżąca wartość każdego z 8 wskaźników (-1…+1) dla pokazywanej spółki.
+• Spółka: wybrana w Okazjach albo (tryb auto) ta z ostatniego sygnału.
+
+
+------------------------------------------------------------
+8. ISTOTNOŚĆ PRZEWAGI · ROZKŁAD WYNIKÓW
+------------------------------------------------------------
+Czy strategia ma statystycznie istotną przewagę, czy to przypadek? Liczone z zamkniętych
+pozycji (potrzeba co najmniej 2).
+• ROZKŁAD PnL ZAMKNIĘĆ – histogram zysków/strat z krzywą normalną; zaznaczone średnia
+  (μ), mediana i zero. Nowe wyniki „spadają” na histogram.
+• Statystyki: średnia, odchylenie, t-stat, Sharpe.
+• BOOTSTRAP ŚREDNIEJ · 95% PU – przedział ufności średniego wyniku z losowania z
+  powtórzeniami. Napis ISTOTNE, gdy cały przedział jest po jednej stronie zera,
+  NIEISTOTNE – gdy zawiera zero.
+• CUSUM · SKUM. PnL ZAMKNIĘĆ – skumulowany wynik kolejnych zamknięć wobec linii
+  „oczekiwanej” (średnia × liczba zamknięć).
+
+
+------------------------------------------------------------
+9. PROFIL CENY · CZAS PRZY CENIE
+------------------------------------------------------------
+• Poziome słupki – ile obrotu/czasu przypadło na każdy przedział cenowy („koszyk”).
+• POC (Point of Control) – poziom z największym obrotem (najczęściej „akceptowana” cena).
+• „◂ cena” – bieżąca cena; taśma z lewej to ostatnie zmiany ceny (zielone w górę,
+  czerwone w dół).
+• Spółka: wybrana w Okazjach, w trybie auto pierwsza z listy.
+
+
+------------------------------------------------------------
+10. MAPA WEJŚĆ · AKTYWNOŚĆ (ostatnie 60 s)
+------------------------------------------------------------
+• Dwa wiersze na spółkę: KUP i SPRZEDAJ; kolumny to 2-sekundowe przedziały, od -60 s do
+  „teraz” (prawa krawędź).
+• Tło komórki = siła score w danym kierunku („tło = |score|”).
+• Rozbłyski – wejścia (transakcje papierowe) w danym przedziale.
+• Stopka: wejść/min i najaktywniejsza spółka.
+• Przy danych na żywo sygnałów jest mniej niż w symulacji, więc mapa bywa pusta.
+
+
+------------------------------------------------------------
+11. WYKRES HISTORYCZNY
+------------------------------------------------------------
+• Wybór spółki (zmienia też spółkę w pozostałych oknach) i interwału: 1m, 5m, 15m, 1h,
+  1d, 1wk. „⟲ teraz” wraca do najnowszych świec.
+• Świece OHLC, wolumen (słupki na dole), EMA20 (niebieska) i EMA50 (fioletowa),
+  żółta przerywana linia – bieżąca cena, ▲/▼ – sygnały z tej sesji.
+• Kółko myszy – przybliżenie, przeciąganie – przesuwanie, strzałki i +/- z klawiatury.
+  Celownik pokazuje cenę, a u góry: data, O(twarcie), H(maks.), L(min.), C(zamknięcie),
+  zmiana % i wolumen (liczba akcji).
+• Pasek u góry mówi, skąd są świece (np. „Twelve Data”, „Yahoo Finance (zapas)” gdy
+  wybrane źródło nie ma interwału lub skończył się limit) albo „historia symulowana”.
+
+
+------------------------------------------------------------
+OBSŁUGA OKIEN
+------------------------------------------------------------
+• Przeciągnij nagłówek okna, aby je przenieść; uchwyt w prawym dolnym rogu zmienia rozmiar;
+  × zamyka (ponowne otwarcie: przycisk Panele).
+• Menu Widok: ⌥⌘0 układ domyślny, ⌥⌘S zapisz układ, ⌥⌘1…9 zapisane układy,
+  ⌥⌘F dopasuj okno do ekranu, ⌥⌘H dopasuj panele do wysokości okna.
+• Menu Dane: źródło danych, odświeżanie, ⌘E spółki do śledzenia, ⌘K klucze API i limity,
+  ⇧⌘R pobierz notowania teraz.
+• Menu Sygnały: powiadomienia systemowe o sygnałach i ich minimalna pewność.

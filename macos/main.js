@@ -120,7 +120,11 @@ function buildMenu() {
       { type: 'separator' },
       { label: 'Token GitHub…', click: openTokenWindow }
     ] },
-    { role: 'windowMenu', label: 'Okno' }
+    { role: 'windowMenu', label: 'Okno' },
+    { role: 'help', label: 'Pomoc', submenu: [
+      { label: 'Legenda okien', accelerator: 'CmdOrCtrl+/', click: () => shell.openPath(path.join(__dirname, 'LEGENDA.txt')) },
+      { label: 'Instrukcja instalacji', click: () => shell.openPath(path.join(__dirname, 'INSTALACJA.txt')) }
+    ] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
 }

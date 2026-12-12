@@ -16,6 +16,10 @@ Animowany dashboard pokazujący, co robi aplikacja monitorująca akcje spółek 
 - **Wybór spółki dla wszystkich paneli**: klik w zakładkę spółki w panelu **Okazje** (albo wybór w wykresie historycznym) przełącza na nią księgę, metryki, profil ceny, sieć decyzyjną i wykres. Ponowny klik w wybraną zakładkę wraca do trybu auto (panele idą za najnowszym sygnałem).
 - Sygnały liczone lokalnie z 8 wskaźników na serii notowań; transakcje są **papierowe**. Księga zleceń to najlepszy bid/ask z Yahoo plus model głębszych poziomów (Yahoo nie udostępnia pełnej księgi). To nie jest porada inwestycyjna.
 
+## Legenda okien
+
+Opis każdego okna (co pokazuje i jak to czytać) jest w [`macos/LEGENDA.txt`](macos/LEGENDA.txt). W aplikacji: menu **Pomoc → Legenda okien** (⌘/). Plik jest też dołączany do każdego wydania.
+
 ## Struktura
 
 | Plik / katalog | Zawartość |

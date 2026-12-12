@@ -100,6 +100,22 @@ function setEvery(msec) { P.every = Math.max(2000, msec | 0); if (P.timer) { cle
 function pollNow() { if (P.timer) loop(); }
 function onRound(fn) { P.sink = fn; }
 
+// wyszukiwarka spółek do listy śledzonych: [{sym, name, exch, type}] — akcje i ETF-y
+const MOCK_LIST = [['AAPL', 'Apple Inc.'], ['AMD', 'Advanced Micro Devices'], ['AMZN', 'Amazon.com'], ['GOOGL', 'Alphabet Inc.'], ['MSFT', 'Microsoft'], ['NVDA', 'NVIDIA'], ['SPY', 'SPDR S&P 500 ETF'], ['TSLA', 'Tesla']];
+async function search(q) {
+  q = String(q || '').trim().slice(0, 40);
+  if (!q) return { ok: true, items: [] };
+  try {
+    if (MOCK) return { ok: true, items: MOCK_LIST.filter(([s, n]) => (s + ' ' + n).toLowerCase().includes(q.toLowerCase())).map(([sym, name]) => ({ sym, name, exch: 'NASDAQ', type: 'EQUITY' })) };
+    const r = await client().search(q, { quotesCount: 12, newsCount: 0 }, { validateResult: false });
+    const items = (r.quotes || []).filter(x => x.isYahooFinance !== false && (x.quoteType === 'EQUITY' || x.quoteType === 'ETF') && VALID.test(String(x.symbol || '')))
+      .map(x => ({ sym: x.symbol, name: x.shortname || x.longname || x.symbol, exch: x.exchDisp || x.exchange || '', type: x.quoteType }));
+    return { ok: true, items };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e).slice(0, 200), items: [] };
+  }
+}
+
 // historia świec dla wykresu: [{t,o,h,l,c,v}]
 async function chart(sym, iv) {
   sym = String(sym || '').toUpperCase();
@@ -115,4 +131,4 @@ async function chart(sym, iv) {
   }
 }
 
-module.exports = { start, setEvery, pollNow, onRound, chart, norm, get last() { return P.last; } };
+module.exports = { start, setEvery, pollNow, onRound, chart, search, norm, get last() { return P.last; } };

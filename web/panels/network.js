@@ -1,7 +1,7 @@
 /* Sieć decyzyjna: aktywa → wskaźniki → rdzeń → KUP/SPRZEDAJ */
 {
   let O, ctx, tc, tctx, SIMr;
-  const NA = 6, NI = INDICATORS.length;
+  const NA = SYMBOLS.length, NI = INDICATORS.length;
   let MAX = 2200;
   // cząsteczki (pre-alokowane)
   let pSt, pU, pSp, pA, pI, pCol, pJx, pJy, pOx, pOy, pX, pY, freeStack, freeTop = 0;

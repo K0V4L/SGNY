@@ -1,7 +1,7 @@
 /* Portret pozycji: radar ekspozycji + lista pozycji */
 {
   let O, SIMr;
-  const N = 6;
+  const N = SYMBOLS.length;
   const FONT = '"JetBrains Mono",ui-monospace,monospace';
   const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${clamp(a, 0, 1).toFixed(3)})`; };
   const st = {

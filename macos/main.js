@@ -18,6 +18,7 @@ yahoo.setEvery(cfg.pollSec * 1000);
 yahoo.onRound(r => { if (win && !win.isDestroyed()) win.webContents.send('sg:yahoo:quotes', r); });
 ipcMain.handle('sg:yahoo:start', (e, syms) => yahoo.start(syms));
 ipcMain.handle('sg:yahoo:chart', (e, sym, iv) => yahoo.chart(sym, iv));
+ipcMain.handle('sg:yahoo:search', (e, q) => yahoo.search(q));
 ipcMain.handle('sg:yahoo:poll', () => { yahoo.pollNow(); return true; });
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
 
@@ -63,6 +64,7 @@ function buildMenu() {
       ...SOURCES.map(([id, label]) => ({ label, type: 'radio', checked: cfg.source === id, click: () => setSource(id) })),
       { type: 'separator' },
       { label: 'Odświeżanie notowań', submenu: POLL.map(v => ({ label: `co ${v} s`, type: 'radio', checked: cfg.pollSec === v, click: () => { cfg.pollSec = v; save(); yahoo.setEvery(v * 1000); load(); } })) },
+      { label: 'Spółki do śledzenia…', accelerator: 'CmdOrCtrl+E', click: () => page('Watch.open()') },
       { label: 'Pobierz notowania teraz', accelerator: 'Shift+CmdOrCtrl+R', click: () => yahoo.pollNow() },
       { type: 'separator' },
       { label: 'Poza sesją Yahoo odpytywane jest najwyżej co 30 s', enabled: false }
@@ -156,11 +158,14 @@ function create() {
   win.on('close', () => { cfg.bounds = win.getBounds(); save(); });
   load();
   // test dymny: SG_SMOKE=plik.png → zrzut po 15 s, błędy na stdout, wyjście
+  // test dymny listy spółek: zapisuje 8 spółek i przeładowuje stronę, potem zwykły test dymny
+  if (process.env.SG_SMOKE_WATCH) win.webContents.once('did-finish-load', () => setTimeout(() => page(`WATCH.save(${JSON.stringify(['AAPL','AMD','KO','SPY','NVDA','JPM','XOM','PLTR'].map(sym => ({ sym })))});location.reload()`), 1500));
   if (process.env.SG_SMOKE) setTimeout(async () => {
     if (process.env.SG_SMOKE_LAYOUT) { await page("Layout.saveAs('Test A')"); await new Promise(r => setTimeout(r, 400)); const v = Menu.getApplicationMenu().items.find(i => i.label === 'Widok').submenu.items; console.log('LAYOUT_MENU', v.map(i => i.label + (i.submenu ? '[' + i.submenu.items.map(x => x.label).join(',') + ']' : '')).join(' | ')); }
     if (process.env.SG_SMOKE_FIT) { fitToScreen(); await new Promise(r => setTimeout(r, 800)); console.log('FIT', JSON.stringify(win.getBounds()), JSON.stringify(screen.getPrimaryDisplay().workArea), await win.webContents.executeJavaScript('JSON.stringify({fit:Layout.fit,docH:document.documentElement.scrollHeight,winH:innerHeight})')); await win.webContents.capturePage().then(i => fs.writeFileSync('/tmp/fit.png', i.toPNG())); fitToScreen(); await new Promise(r => setTimeout(r, 500)); console.log('UNFIT', JSON.stringify(win.getBounds())); }
+    if (process.env.SG_SMOKE_WATCH) { await page("Watch.open();document.querySelector('.wl input').value='am';document.querySelector('.wl input').dispatchEvent(new Event('input'))"); await new Promise(r => setTimeout(r, 1200)); }
     const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.SG_SMOKE, img.toPNG());
-    const r = await win.webContents.executeJavaScript('JSON.stringify({errs:window.__errs||[],mode:document.getElementById("mode").textContent,mkt:document.getElementById("mkt").textContent,sub:document.getElementById("sub").textContent,sig:SIM.stats.signals,hook:!!window.__sgHook,hash:location.hash,px:SIM.assets.map(a=>a.sym+"="+a.price.toFixed(2)).join(" "),hist:document.querySelector(".hs-st").textContent})');
+    const r = await win.webContents.executeJavaScript('JSON.stringify({errs:window.__errs||[],mode:document.getElementById("mode").textContent,mkt:document.getElementById("mkt").textContent,sub:document.getElementById("sub").textContent,sig:SIM.stats.signals,hook:!!window.__sgHook,hash:location.hash,px:SIM.assets.map(a=>a.sym+"="+a.price.toFixed(2)).join(" "),res:(document.querySelector(".wl .res")||{}).textContent,hist:document.querySelector(".hs-st").textContent})');
     console.log('SMOKE', r, 'menu:', Menu.getApplicationMenu().items.map(i => i.label).join('|')); app.quit();
   }, 15000);
 }

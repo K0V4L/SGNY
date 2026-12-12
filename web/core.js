@@ -8,7 +8,7 @@
 const C = {
   bg:'#07090f', panel:'#0c1019', grid:'#1a2130', line:'#243047', ink:'#d7e0ef', dim:'#6c7a93',
   buy:'#37e2a6', sell:'#ff5d73', accent:'#8f7bff', warn:'#ffcc4d', cyan:'#4cc9f0',
-  asset:{AAPL:'#c9d1e0',MSFT:'#4cc9f0',NVDA:'#37e2a6',TSLA:'#ff5d73',AMZN:'#f7a93b',META:'#8f7bff'}
+  asset:{}
 };
 const rnd=(a=0,b=1)=>a+Math.random()*(b-a);
 const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
@@ -17,10 +17,27 @@ const fmt=(x,d=2)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,max
 const fmtUsd=(x,d=2)=>(x<0?'-$':'$')+fmt(Math.abs(x),d);
 const sgnUsd=(x,d=2)=>(x>=0?'+$':'-$')+fmt(Math.abs(x),d);
 
-/* Obserwowane spółki (Nasdaq/NYSE). Zmiana listy = zmiana tutaj; kolory w C.asset. */
-const SYMBOLS=['AAPL','MSFT','NVDA','TSLA','AMZN','META'];
-const NAMES={AAPL:'Apple',MSFT:'Microsoft',NVDA:'NVIDIA',TSLA:'Tesla',AMZN:'Amazon',META:'Meta Platforms'};
-const SYMBOLS_SEED={AAPL:242.1,MSFT:478.3,NVDA:182.6,TSLA:412.4,AMZN:231.8,META:652.9};
+/* Obserwowane spółki: lista użytkownika z localStorage ('sg-symbols-v1' = [{sym,name,px}]), edytowana w oknie „Spółki” (web/watch.js).
+   Domyślnie 6 dużych spółek. Kolory przydzielane po kolei z palety, px = ostatnia znana cena (start symulacji). */
+const WATCH=(()=>{
+  const KEY='sg-symbols-v1', MIN=3, MAX=12, RE=/^[A-Z0-9.\-^=]{1,15}$/;
+  const DEF=[{sym:'AAPL',name:'Apple',px:242.1},{sym:'MSFT',name:'Microsoft',px:478.3},{sym:'NVDA',name:'NVIDIA',px:182.6},
+    {sym:'TSLA',name:'Tesla',px:412.4},{sym:'AMZN',name:'Amazon',px:231.8},{sym:'META',name:'Meta Platforms',px:652.9}];
+  const PALETTE=['#c9d1e0','#4cc9f0','#37e2a6','#ff5d73','#f7a93b','#8f7bff','#ff9ecb','#ffcc4d','#5eead4','#a3e635','#fb923c','#60a5fa'];
+  const clean=l=>{const seen=new Set(),out=[];for(const x of Array.isArray(l)?l:[]){const s=String(x&&x.sym||'').toUpperCase();
+    if(!RE.test(s)||seen.has(s))continue;seen.add(s);out.push({sym:s,name:String(x.name||s).slice(0,60),px:+x.px>0?+x.px:0})}return out.slice(0,MAX)};
+  const load=()=>{try{const l=clean(JSON.parse(localStorage.getItem(KEY)));if(l.length>=MIN)return l}catch(e){}return DEF.map(x=>({...x}))};
+  const list=load();
+  return {KEY,MIN,MAX,RE,DEF,PALETTE,list,clean,
+    save(l){l=clean(l);if(l.length<MIN)return false;try{localStorage.setItem(KEY,JSON.stringify(l));return true}catch(e){return false}},
+    // zapamiętaj nazwy i ostatnie ceny (żeby symulacja i nazwy startowały z sensownych wartości)
+    remember(assets){try{const l=list.map(x=>{const a=assets.find(a=>a.sym===x.sym);return a?{...x,px:+a.price.toPrecision(6)||x.px,name:a.name&&a.name!==x.sym?a.name:x.name}:x});
+      localStorage.setItem(KEY,JSON.stringify(l))}catch(e){}}};
+})();
+const SYMBOLS=WATCH.list.map(x=>x.sym);
+const NAMES=Object.fromEntries(WATCH.list.map(x=>[x.sym,x.name]));
+const SYMBOLS_SEED=Object.fromEntries(WATCH.list.map(x=>[x.sym,x.px||100]));
+SYMBOLS.forEach((s,i)=>C.asset[s]=WATCH.PALETTE[i%WATCH.PALETTE.length]);
 
 const INDICATORS=['RSI','MACD','Momentum','Z-score','Wolumen','Imbalans OB','Przepływ','Trend'];
 
@@ -41,7 +58,7 @@ const SIM = (()=>{
   let sid=1000, tid=48000;
   for(const sym in seeds){
     const p=seeds[sym];
-    const a={sym,color:C.asset[sym],price:p,open:p,fair:p,vol:0.0006*(sym==='TSLA'||sym==='NVDA'?1.5:sym==='MSFT'||sym==='AAPL'?0.8:1),
+    const a={sym,color:C.asset[sym],price:p,open:p,fair:p,vol:0.0006*(0.8+0.7*((sym.charCodeAt(0)+sym.length)%5)/4),
       drift:0,hist:[],fairHist:[],volHist:[],candles:[],cur:null,
       ind:{},score:0,scoreHist:[],book:{bids:[],asks:[]},
       pos:0,avgPx:0,entryT:0,upnl:0,profile:new Map(),lastSignal:null,regime:'range'};

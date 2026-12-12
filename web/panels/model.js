@@ -28,7 +28,7 @@
     init(body,S){
       sim=S; o=UI.canvas(body);
       tabsEl=document.createElement('div');
-      tabsEl.style.cssText='position:absolute;left:8px;top:6px;display:flex;gap:3px;z-index:2';
+      tabsEl.style.cssText='position:absolute;left:8px;top:6px;display:flex;gap:3px;z-index:2;max-width:calc(100% - 300px);overflow-x:auto;scrollbar-width:none';
       const st=document.createElement('style');
       st.textContent='.mdTab{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;border:1px solid #243047;background:#0b1019cc;color:#6c7a93;cursor:pointer}.mdTab.on{color:#07090f}.mdTab:hover{color:#d7e0ef}';
       body.appendChild(st);

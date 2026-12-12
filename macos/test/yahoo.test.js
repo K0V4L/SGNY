@@ -70,3 +70,28 @@ test('feed Yahoo: notowania → ceny, wskaźniki i sygnał tylko przy świeżym 
 test('updater: porównanie wersji', { skip: !newer }, () => {
   assert.equal(newer('1.0.12', '1.0.9'), true); assert.equal(newer('v1.0.3', '1.0.3'), false);
 });
+
+test('lista spółek: walidacja, limity, zapis', () => {
+  const store = {};
+  const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+  let ctx = page({ localStorage });
+  assert.deepEqual([...ctx.SYMBOLS], ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'META']);   // domyślna lista
+  const W = vm.runInContext('WATCH', ctx);
+  assert.equal(W.save([{ sym: 'aapl' }, { sym: 'AMD' }]), false);                          // za mało
+  assert.equal(W.save([{ sym: 'amd' }, { sym: 'KO', px: 61 }, { sym: 'bad ticker' }, { sym: 'SPY' }, { sym: 'AMD' }]), true);
+  ctx = page({ localStorage });
+  assert.deepEqual([...ctx.SYMBOLS], ['AMD', 'KO', 'SPY']);                                 // wielkie litery, bez duplikatów i błędnych
+  assert.equal(ctx.SIM.asset('KO').price > 0, true);
+  assert.equal(vm.runInContext('Object.keys(C.asset).length', ctx), 3);                     // kolory przydzielone
+  W.save(Array.from({ length: 20 }, (_, i) => ({ sym: 'T' + i })));
+  assert.equal(page({ localStorage }).SYMBOLS.length, 12);                                 // limit 12
+});
+
+test('wyszukiwarka (tryb testowy)', async () => {
+  process.env.SG_YAHOO_MOCK = '1';
+  delete require.cache[require.resolve('../yahoo')];
+  const y = require('../yahoo');
+  const r = await y.search('micro');
+  assert.equal(r.ok, true); assert.deepEqual(r.items.map(x => x.sym), ['AMD', 'MSFT']);
+  assert.deepEqual((await y.search('')).items, []);
+});

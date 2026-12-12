@@ -6,20 +6,21 @@ Animowany dashboard pokazujący, co robi aplikacja monitorująca akcje spółek 
 - Yahoo nie daje strumienia na żywo jak Binance, więc notowania (`quote`) są **odpytywane co 5 s** (menu **Dane → Odświeżanie notowań**: 2–30 s). Poza sesją co najwyżej co 30 s.
 - **Stan rynku** w nagłówku: otwarty / przed sesją / po sesji / zamknięty, z odliczaniem do otwarcia lub zamknięcia. Stan bierze się z `marketState` Yahoo, odliczanie z kalendarza NYSE (`MARKET` w `web/live.js`, święta 2026–2027). Poza sesją ceny stoją i nie powstają nowe sygnały. W handlu pozasesyjnym używana jest cena pre/post-market, jeśli jest nowsza.
 - **Wykres historyczny** ze świec Yahoo (`chart`): 1m, 5m, 15m, 1h, 1d, 1wk, EMA20/50, zoom, sygnały sesji.
-- Spółki: AAPL, MSFT, NVDA, TSLA, AMZN, META (`SYMBOLS` w `web/core.js`).
+- **Własna lista spółek**: przycisk **Spółki** w górnym pasku albo menu **Dane → Spółki do śledzenia…** (⌘E). Wyszukiwarka Yahoo (akcje i ETF-y), od 3 do 12 pozycji, kolejność strzałkami (pierwsza spółka jest domyślna w panelach). Lista jest zapisana w `localStorage` (`sg-symbols-v1`); zapis zaczyna nową sesję papierową. Domyślnie: AAPL, MSFT, NVDA, TSLA, AMZN, META.
 - Sygnały liczone lokalnie z 8 wskaźników na serii notowań; transakcje są **papierowe**. Księga zleceń to najlepszy bid/ask z Yahoo plus model głębszych poziomów (Yahoo nie udostępnia pełnej księgi). To nie jest porada inwestycyjna.
 
 ## Struktura
 
 | Plik / katalog | Zawartość |
 |---|---|
-| `web/core.js` | symulator, silnik sygnałów, lista spółek, `Panels.register` |
+| `web/core.js` | symulator, silnik sygnałów, lista spółek (`WATCH`), `Panels.register` |
 | `web/live.js` | kalendarz NYSE (`MARKET`), feed Yahoo (`makeYahooFeed`), lista `SOURCES` |
 | `web/panels/*.js` | 11 paneli (portfel, model, księga, portret, sieć decyzyjna, strumień, metryki, rozkład, profil ceny, mapa wejść, wykres historyczny) |
+| `web/watch.js` | okno „Spółki”: wyszukiwanie, dodawanie, usuwanie i kolejność śledzonych akcji |
 | `web/layout.js` | układ okien: przeciąganie, zmiana rozmiaru, zamykanie, menu Panele, zapisane układy |
 | `web/index.html` | układ strony, nagłówek ze stanem rynku, start (wybór źródła) |
 | `macos/main.js` | aplikacja Electron: menu Dane / Sygnały / Widok / Aktualizacje, powiadomienia |
-| `macos/yahoo.js` | odpytywanie Yahoo (`quote`, `chart`), normalizacja notowań, tryb testowy `SG_YAHOO_MOCK=1` |
+| `macos/yahoo.js` | odpytywanie Yahoo (`quote`, `chart`, `search`), normalizacja notowań, tryb testowy `SG_YAHOO_MOCK=1` |
 | `macos/updater.js` | aktualizacje z GitHub Releases |
 
 ## Okna paneli

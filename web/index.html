@@ -150,7 +150,7 @@ html.fit,html.fit body{overflow-y:hidden}
   let x=innerWidth; tape();
   const run=()=>{x-=matchMedia('(prefers-reduced-motion: reduce)').matches?0.2:1.1; if(x<-rail.scrollWidth){x=rail.parentElement.clientWidth;tape()} rail.style.transform=`translateX(${x}px)`; requestAnimationFrame(run)};
   requestAnimationFrame(run);
-  Layout.init();
+  Layout.init(); Watch.init();
   const mode=$('mode'), sub=$('sub'), note=$('note'), sel=$('src');
   // wybór źródła: #symulacja / #binance / #auto w adresie, potem zapamiętany wybór, domyślnie auto
   const HASH={symulacja:'sim',auto:'auto'}, TOHASH={sim:'symulacja',auto:'auto'}; for(const k in SOURCES)if(SOURCES[k].feed){HASH[k]=k;TOHASH[k]=k}
@@ -180,6 +180,7 @@ html.fit,html.fit body{overflow-y:hidden}
           :'Yahoo Finance nie pozwala na zapytania ze zwykłej przeglądarki, więc ten widok pokazuje symulację. Notowania pobiera aplikacja macOS (proces główny Electron).';}
     }
     SIM.run(); draw(); tape(); Panels.start();
+    if(used)setInterval(()=>WATCH.remember(SIM.assets),60000);
   })();
   setTimeout(()=>{if(window.__errs&&window.__errs.length){$('errs').style.display='block';$('errs').textContent=window.__errs.join('\n')}},3000);
 }

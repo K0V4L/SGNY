@@ -1,8 +1,8 @@
-/* ===== PANEL: Mapa wejść · aktywność (6 aktywów × KUP/SPRZEDAJ, 60 s w koszykach 2 s) ===== */
+/* ===== PANEL: Mapa wejść · aktywność (spółki × KUP/SPRZEDAJ, 60 s w koszykach 2 s) ===== */
 {
   let G;
   const FONT = "'JetBrains Mono',ui-monospace,Menlo,monospace";
-  const BK = 2, NCOL = 30;
+  const BK = 2, NCOL = 30, NR = SYMBOLS.length * 2;
   const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
   const st = { t: 0, flashes: [], pulse: 0, pulseSide: 'BUY', rows: [] };
 
@@ -27,14 +27,14 @@
 
       const pad = 8, labW = 54, footH = 30, axisH = 14;
       const gx = pad + labW, gy = pad + 2, gw = w - gx - pad, gh = h - gy - footH - axisH;
-      const rh = gh / 12, cw = gw / NCOL;
+      const rh = gh / NR, cw = gw / NCOL;
       const tNow = st.t, bNow = Math.floor(tNow / BK), frac = (tNow / BK) - bNow;
       // x komórki koszyka b: prawa krawędź "teraz" = gx+gw
       const XB = b => gx + gw - (tNow / BK - b) * cw;
 
       // agregacja fills w koszyki (tylko ostatnie ~62 s)
       const nB = NCOL + 2, b0 = bNow - NCOL - 1;
-      const cnt = new Uint8Array(12 * nB);
+      const cnt = new Uint8Array(NR * nB);
       const F = SIM.fills;
       for (let i = F.length - 1; i >= 0; i--) {
         const f = F[i], b = Math.floor(f.t / BK); if (b < b0) break;
@@ -81,9 +81,9 @@
       }
       // linie siatki
       ctx.strokeStyle = 'rgba(7,9,15,0.9)'; ctx.lineWidth = 1;
-      for (let r = 2; r < 12; r += 2) { const y = Math.round(gy + r * rh) + 0.5; ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke(); }
+      for (let r = 2; r < NR; r += 2) { const y = Math.round(gy + r * rh) + 0.5; ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke(); }
       ctx.strokeStyle = C.grid;
-      for (let r = 2; r < 12; r += 2) { const y = Math.round(gy + r * rh) - 0.5; ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke(); }
+      for (let r = 2; r < NR; r += 2) { const y = Math.round(gy + r * rh) - 0.5; ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke(); }
       // linie co 10 s
       for (let b = b0; b <= bNow + 1; b++) {
         if ((b * BK) % 10) continue; const x = Math.round(XB(b)) + 0.5;

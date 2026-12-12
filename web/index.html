@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signal Grid US</title>
+<meta name="claude:search" content="Animowany, ciemny dashboard w stylu terminala tradingowego pokazujący, jak aplikacja monitorująca akcje spółek z USA (Yahoo Finance) generuje sygnały kupna i sprzedaży. Panele: portfel i PnL, okazje model kontra cena, głębokość księgi, portret pozycji, sieć wskaźników prowadząca do decyzji, strumień transakcji, metryki, rozkład wyników, profil ceny i heatmapa wejść.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07090f;--panel:#0c1019;--line:#1c2537;--ink:#d7e0ef;--dim:#6c7a93;--buy:#37e2a6;--sell:#ff5d73;--acc:#8f7bff;--warn:#ffcc4d;--cyan:#4cc9f0;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--sans:'Space Grotesk',system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 var(--mono);overflow-x:clip}
+body{background:radial-gradient(1200px 600px at 70% -10%,#16123a55,transparent),radial-gradient(900px 500px at 0% 100%,#0b3a3a33,transparent),var(--bg)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;padding:12px 16px;border-bottom:1px solid var(--line);background:#090c14cc;position:sticky;top:0;z-index:5;backdrop-filter:blur(6px)}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:9px;background:conic-gradient(from 200deg,var(--buy),var(--acc),var(--sell),var(--buy));display:grid;place-items:center;font:800 13px var(--sans);color:#07090f}
+.brand h1{margin:0;font:700 18px/1.05 var(--sans);letter-spacing:.01em}
+.brand small{display:block;color:var(--dim);font-size:11px}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 24px;margin-left:auto}
+.kpi b{display:block;font-size:15px;font-weight:600}.kpi span{color:var(--dim);font-size:11px}
+.clock{font:600 18px var(--mono)}
+.live.sim{color:var(--warn)}.live.sim:before{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.src{display:inline-flex;align-items:center;gap:8px;color:var(--dim);font-size:11px}
+.src select{font:600 13px var(--mono);color:var(--ink);background:#111827;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:36px}
+.src select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.live{display:inline-flex;align-items:center;gap:6px;color:var(--sell);font-weight:600;font-size:11px}
+.live:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sell);box-shadow:0 0 10px var(--sell);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.tape{overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);background:#0a0e17;height:28px;display:flex;align-items:center}
+.tape .rail{flex:none;display:inline-flex;gap:34px;font-size:12px;will-change:transform}.tape .rail>span{flex:none}
+.tape .rail i{font-style:normal;color:var(--dim)}.tape .b{color:var(--buy)}.tape .s{color:var(--sell)}
+main{display:grid;gap:10px;padding:10px;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-areas:"wallet model model portrait" "wallet depth depth portrait" "network network feed feed" "network network quant quant" "edge edge profile heatmap" "history history history history";
+  grid-template-rows:230px 210px 330px 330px 280px 420px}
+.panel{grid-area:var(--a);background:linear-gradient(180deg,#0e1320,#0a0e17);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.panel>header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:11px;font-weight:600;color:#aab6cc;text-transform:none}
+.panel>header:before{content:"";width:6px;height:6px;border-radius:2px;background:var(--acc)}
+.panel>header em{margin-left:auto;font-style:normal;color:var(--dim);font-weight:400}
+.panel .body{flex:1;position:relative;overflow:hidden}
+.foot{display:flex;flex-wrap:wrap;gap:6px 22px;padding:10px 16px 18px;color:var(--dim);font-size:11px;border-top:1px solid var(--line)}
+@media(max-width:1100px){main{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"wallet portrait" "model model" "depth depth" "network network" "feed feed" "quant quant" "edge edge" "profile heatmap" "history history";
+  grid-template-rows:260px 240px 220px 420px 330px 320px 260px 280px 420px}}
+@media(max-width:640px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"wallet" "network" "feed" "model" "depth" "portrait" "quant" "edge" "profile" "heatmap" "history";grid-template-rows:250px 380px 330px 240px 220px 300px 320px 260px 280px 260px 420px}
+  .kpis{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.live:before{animation:none}}
+.panel>header{cursor:default;user-select:none}
+main.free{display:block;position:relative}
+main.free .panel{position:absolute;transition:left .18s,top .18s,width .18s,height .18s}
+main.free .panel>header{cursor:grab}
+main.free .panel.dragging,main.free .panel.resizing{transition:none;z-index:10;box-shadow:0 18px 50px #000a;border-color:var(--acc)}
+main.free .panel.dragging>header{cursor:grabbing}
+.panel[hidden]{display:none}
+.ph{position:absolute;border:1px dashed var(--acc);border-radius:10px;background:#8f7bff14;pointer-events:none;transition:all .12s}
+.pc{margin-left:8px;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--dim);font:16px/1 var(--sans);cursor:pointer;flex:none}
+.pc:hover,.pc:focus-visible{background:#ff5d7326;color:var(--sell);outline:none}
+.rs{display:none;position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:3;
+  background:linear-gradient(135deg,transparent 50%,var(--dim) 50%,var(--dim) 58%,transparent 58%,transparent 70%,var(--dim) 70%,var(--dim) 78%,transparent 78%)}
+main.free .rs{display:block}
+.pm{position:relative}
+.pm>button{font:600 13px var(--mono);color:var(--ink);background:#111827;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:36px;cursor:pointer}
+.pm>button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pm .pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:260px;max-height:calc(100vh - 90px);overflow:auto;background:#0e1320;border:1px solid var(--line);border-radius:10px;padding:8px;box-shadow:0 18px 50px #000a;display:grid;gap:2px}
+.pm .pop[hidden]{display:none}
+.pm label{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px}
+.pm label:hover{background:#ffffff0a}
+.pm input{accent-color:var(--acc)}
+.pm .pop button{margin-top:6px;font:600 12px var(--mono);color:var(--ink);background:#111827;border:1px solid var(--line);border-radius:7px;padding:8px;cursor:pointer}
+.pm small{color:var(--dim);font-size:11px;padding:6px 4px 2px}
+.pm .fitl{border-top:1px solid var(--line);margin-top:6px;padding-top:10px}
+html.fit,html.fit body{overflow-y:hidden}
+.pm .lys{display:grid;gap:4px;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+.pm .lys b{font-size:11px;color:var(--dim);font-weight:600;padding:0 4px}
+.pm .lyr{display:flex;gap:4px}
+.pm .lyr button{flex:1;text-align:left;margin:0}
+.pm .lyr .lyx{flex:none;width:34px;text-align:center}
+.pm .lyr .lyx:hover{color:var(--sell)}
+.lyd{position:fixed;inset:0;z-index:50;background:#0008;display:grid;place-items:center}
+.lyd[hidden]{display:none}
+.lyd form{background:#0e1320;border:1px solid var(--line);border-radius:12px;padding:18px;width:min(360px,92vw);display:grid;gap:8px;box-shadow:0 24px 60px #000c}
+.lyd h2{margin:0 0 4px;font:700 16px var(--sans)}
+.lyd label{font-size:11px;color:var(--dim)}
+.lyd input{font:16px var(--mono);color:var(--ink);background:#111827;border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+.lyd input:focus-visible,.lyd button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.lyd .lyw{margin:0;color:var(--warn);font-size:11px}
+.lyd div{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+.lyd button{font:600 13px var(--mono);color:var(--ink);background:#111827;border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;min-height:36px}
+.lyd button[type=submit]{background:var(--acc);border-color:var(--acc);color:#07090f}
+.mkt{display:inline-flex;flex-direction:column;gap:1px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:#0e1320;font-size:11px;line-height:1.25}
+.mkt b{font-weight:800;letter-spacing:.03em;display:flex;align-items:center;gap:6px}.mkt b:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.mkt i{font-style:normal;color:var(--dim)}
+.mkt.REGULAR b{color:var(--buy)}.mkt.PRE b,.mkt.POST b{color:var(--warn)}.mkt.CLOSED b{color:#8a96ab}.mkt.CLOSED b:before{box-shadow:none}
+.mkt.stale i{color:var(--warn)}
+#errs{position:fixed;bottom:0;left:0;right:0;background:#400;color:#fff;font-size:12px;white-space:pre-wrap;display:none;z-index:99;padding:6px}
+#upd{position:fixed;right:14px;bottom:44px;z-index:60;max-width:380px;padding:9px 13px;border-radius:9px;background:#141b2c;border:1px solid #2a3550;color:#cfd8ea;font-size:12px;box-shadow:0 8px 24px #0008;display:none;align-items:center;gap:8px}
+#upd.on{display:flex}#upd i{width:8px;height:8px;border-radius:50%;background:#6aa7ff;flex:none}
+#upd.ok i{background:var(--buy)}#upd.err i{background:var(--sell)}#upd.busy i{animation:updp 1s infinite}
+@keyframes updp{50%{opacity:.25}}
+</style>
+</head>
+<body>
+<div id="upd"><i></i><span></span></div>
+<div class="top">
+  <div class="brand"><div class="logo">SG</div><div><h1>Signal Grid US</h1><small id="sub">akcje USA · sygnały kupna/sprzedaży</small></div></div>
+  <span class="live" id="mode">ŁĄCZENIE…</span>
+  <span class="mkt" id="mkt" title="Stan rynku w USA (NYSE/Nasdaq)"><b></b><i></i></span>
+  <label class="src">Źródło <select id="src"></select></label>
+  <div class="kpis" id="kpis"></div>
+  <div class="clock" id="clock">--:--:--</div>
+</div>
+<div class="tape"><div class="rail" id="rail"></div></div>
+<main>
+  <section class="panel" style="--a:wallet" data-panel="wallet"><header>Portfel · PnL<em>sesja</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:model" data-panel="model"><header>Okazje · model vs cena<em>strefy sygnału</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:depth" data-panel="depth"><header>Księga zleceń · gdzie trafia zlecenie<em>bid/ask Yahoo + model głębokości</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:portrait" data-panel="portrait"><header>Portret pozycji<em>ekspozycja na aktywo</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:network" data-panel="network"><header>Sieć decyzyjna · wskaźniki → sygnał<em>jak powstaje decyzja</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:feed" data-panel="feed"><header>Sygnały i transakcje na żywo<em>strumień</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:quant" data-panel="quant"><header>Metryki ilościowe · świece i siła sygnału<em id="qhdr">świeca = 2 s</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:edge" data-panel="edge"><header>Istotność przewagi · rozkład wyników<em>zamknięte pozycje</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:profile" data-panel="profile"><header>Profil ceny · czas przy cenie<em>wolumen</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:history" data-panel="history"><header>Wykres historyczny · Yahoo Finance<em>kółko: zoom · przeciągnij: przesuń</em></header><div class="body"></div></section>
+  <section class="panel" style="--a:heatmap" data-panel="heatmap"><header>Mapa wejść · aktywność<em>ostatnie 60 s</em></header><div class="body"></div></section>
+</main>
+<div class="foot"><span id="note">Sygnały i transakcje są papierowe (bez prawdziwych zleceń) — to podgląd zachowania aplikacji, nie porada inwestycyjna. Notowania Yahoo mogą być opóźnione.</span><span id="sigcount"></span></div>
+<div id="errs"></div>
+<script>/*CORE*/</script>
+<script>/*PANELS*/</script>
+<script>
+{
+  const $=id=>document.getElementById(id);
+  const kp=$('kpis');
+  // stan rynku w nagłówku: marketState z Yahoo (gdy jest), odliczanie z kalendarza NYSE
+  const mk=$('mkt');
+  const market=()=>{const f=SIM.feed, d=MARKET.describe(f&&f.market||null);
+    let detail=f?d.detail:d.detail.replace('ceny stoją','symulacja działa niezależnie od sesji');
+    if(f){const age=Date.now()-(f.lastOk||0); if(f.status==='reconnect'||age>Math.max(30000,f.every*4))detail=`brak świeżych notowań od ${Math.round(age/1000)} s · `+detail}
+    mk.className='mkt '+d.state+(f&&f.status==='reconnect'?' stale':''); mk.firstChild.textContent=d.label; mk.lastChild.textContent=detail};
+  const draw=()=>{
+    const S=SIM, e=S.equity-S.startCapital, wr=S.stats.closed?S.stats.wins/S.stats.closed*100:0;
+    const px=k=>{const a=S.asset(k),c=a.chg!=null?a.chg:(a.price/a.hist[0]-1)*100;return `${UI.fmtUsd(a.price,2)} <small style="color:${c>=0?'var(--buy)':'var(--sell)'};font-size:11px">${c>=0?'+':''}${c.toFixed(2)}%</small>`};
+    kp.innerHTML=[[SYMBOLS[0],px(SYMBOLS[0])],[SYMBOLS[2],px(SYMBOLS[2])],['Kapitał',UI.fmtUsd(S.equity,0)],['PnL sesji',`<span style="color:${e>=0?'var(--buy)':'var(--sell)'}">${UI.sgnUsd(e,0)}</span>`],['Skuteczność',wr.toFixed(1)+'%'],['Sygnały',S.stats.signals]]
+      .map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${v}</b></div>`).join('');
+    $('clock').textContent=UI.time(new Date()); market();
+  };
+  SIM.on('tick',()=>{if(SIM.t%1<0.2)draw()}); draw(); setInterval(market,1000);
+  const rail=$('rail');
+  const tape=()=>{rail.innerHTML=SIM.signals.slice(0,14).map(s=>`<span><span class="${s.side==='BUY'?'b':'s'}">${s.side==='BUY'?'▲ KUP':'▼ SPRZEDAJ'}</span> ${s.sym} @ ${UI.fmt(s.price,s.price<10?4:2)} <i>pewność ${(s.conf*100).toFixed(0)}% · ${s.reasons.map(r=>r.name).join(', ')}</i></span>`).join('')||'<span><i>oczekiwanie na pierwszy sygnał…</i></span>'};
+  let x=innerWidth; tape();
+  const run=()=>{x-=matchMedia('(prefers-reduced-motion: reduce)').matches?0.2:1.1; if(x<-rail.scrollWidth){x=rail.parentElement.clientWidth;tape()} rail.style.transform=`translateX(${x}px)`; requestAnimationFrame(run)};
+  requestAnimationFrame(run);
+  Layout.init();
+  const mode=$('mode'), sub=$('sub'), note=$('note'), sel=$('src');
+  // wybór źródła: #symulacja / #binance / #auto w adresie, potem zapamiętany wybór, domyślnie auto
+  const HASH={symulacja:'sim',auto:'auto'}, TOHASH={sim:'symulacja',auto:'auto'}; for(const k in SOURCES)if(SOURCES[k].feed){HASH[k]=k;TOHASH[k]=k}
+  let saved=null; try{saved=localStorage.getItem('sg-zrodlo')}catch(e){}
+  const want=HASH[location.hash.slice(1)]||(SOURCES[saved]?saved:'auto');
+  sel.innerHTML=Object.entries(SOURCES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join(''); sel.value=want;
+  sel.addEventListener('change',()=>{try{localStorage.setItem('sg-zrodlo',sel.value)}catch(e){}
+    history.replaceState(null,'','#'+TOHASH[sel.value]); location.reload()});
+  addEventListener('hashchange',()=>{const k=HASH[location.hash.slice(1)]; if(k&&k!==want)location.reload()});
+  const label={live:'NOTOWANIA',reconnect:'PONOWNE ŁĄCZENIE…'};
+  (async()=>{
+    const tries=want==='sim'?[]:want==='auto'?Object.keys(SOURCES).filter(k=>SOURCES[k].feed):[want];
+    let used=null;
+    for(const k of tries){ mode.textContent='ŁĄCZENIE: '+SOURCES[k].label.split(' ·')[0].toUpperCase()+'…'; if(await SOURCES[k].feed.start(want==='auto'?8000:12000)){used=k;break} }
+    if(used){
+      const src=SOURCES[used], name=src.label.split(' ·')[0];
+      SIM.mode='live'; SIM.feed=src.feed; SIM.cooldown=45; SIM.resetLive(); await src.feed.backfill(SIM);
+      src.feed.onstatus=s=>{mode.textContent=(label[s]||'ROZŁĄCZONO')+' · '+name.toUpperCase()};
+      mode.textContent=label.live+' · '+name.toUpperCase(); sub.textContent=`notowania: ${name} co ${Math.round(src.feed.every/1000)} s · sygnały liczone lokalnie · handel papierowy`;
+      $('qhdr').textContent='świeca = 10 ticków (2 s)';
+    }else{
+      SIM.warmup(); mode.textContent='SYMULACJA'; mode.classList.add('sim');
+      sub.textContent='dane symulowane';
+      if(tries.length){const app=!!window.sgYahoo, err=SOURCES.yahoo.feed.error;
+        sub.textContent=app?'dane symulowane · brak odpowiedzi z Yahoo Finance':'dane symulowane · Yahoo Finance działa tylko w aplikacji macOS';
+        note.textContent=app?`Nie udało się pobrać notowań z Yahoo Finance${err?' ('+err+')':''} — sprawdź internet albo wybierz źródło w menu Dane. Do tego czasu działa symulacja.`
+          :'Yahoo Finance nie pozwala na zapytania ze zwykłej przeglądarki, więc ten widok pokazuje symulację. Notowania pobiera aplikacja macOS (proces główny Electron).';}
+    }
+    SIM.run(); draw(); tape(); Panels.start();
+  })();
+  setTimeout(()=>{if(window.__errs&&window.__errs.length){$('errs').style.display='block';$('errs').textContent=window.__errs.join('\n')}},3000);
+}
+</script>
+<script>
+// status aktualizacji (wywoływane z aplikacji macOS): SG_UPD('busy'|'ok'|'err'|'info', tekst, ms do ukrycia)
+window.SG_UPD=(k,t,ms)=>{const e=document.getElementById('upd');if(!e)return;clearTimeout(e._t);e.className='on '+k;e.lastChild.textContent=t;if(ms)e._t=setTimeout(()=>e.className='',ms)};
+</script>
+</body>
+</html>

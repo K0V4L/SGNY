@@ -1,0 +1,180 @@
+// Signal Grid US — aplikacja macOS (Electron) opakowująca dashboard sygnałów dla akcji USA.
+// Notowania i historię pobiera proces główny przez yahoo-finance2 (yahoo.js) i przekazuje stronie przez preload.js.
+const { app, BrowserWindow, Menu, shell, Notification, ipcMain, screen, dialog } = require('electron');
+const NAME = 'Signal Grid US';
+const updater = require('./updater');
+const yahoo = require('./yahoo');
+const path = require('path'), fs = require('fs');
+
+const SOURCES = [['auto', 'Auto (Yahoo, inaczej symulacja)'], ['yahoo', 'Yahoo Finance'], ['symulacja', 'Symulacja']];
+const POLL = [2, 5, 10, 15, 30]; // co ile sekund odpytywać Yahoo
+const cfgFile = () => path.join(app.getPath('userData'), 'ustawienia.json');
+let cfg = { bounds: { width: 1600, height: 1000 }, source: 'auto', notify: true, minConf: 0.6, autoUpdate: true, pollSec: 5 };
+try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catch {}
+if (!SOURCES.some(s => s[0] === cfg.source)) cfg.source = 'auto';
+if (!POLL.includes(cfg.pollSec)) cfg.pollSec = 5;
+yahoo.setEvery(cfg.pollSec * 1000);
+// notowania z procesu głównego → strona
+yahoo.onRound(r => { if (win && !win.isDestroyed()) win.webContents.send('sg:yahoo:quotes', r); });
+ipcMain.handle('sg:yahoo:start', (e, syms) => yahoo.start(syms));
+ipcMain.handle('sg:yahoo:chart', (e, sym, iv) => yahoo.chart(sym, iv));
+ipcMain.handle('sg:yahoo:poll', () => { yahoo.pollNow(); return true; });
+const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
+
+let win;
+function load() { win.loadFile(path.join(__dirname, 'app', 'index.html'), { hash: cfg.source }); }
+
+function setSource(id) { cfg.source = id; save(); load(); buildMenu(); }
+
+// Powiadomienia systemowe o sygnałach (max 1 na 20 s, tylko pewność >= minConf)
+const HOOK = `(()=>{ if(window.__sgHook) return; window.__sgHook=1; let last=0;
+  const wait=()=>{ if(!window.SIM||!SIM.on) return setTimeout(wait,500);
+    SIM.on('signal',s=>{ const now=Date.now(); if(now-last<20000) return; last=now;
+      console.log('SG_SIGNAL '+JSON.stringify({side:s.side,sym:s.sym,price:s.price,conf:s.conf,reasons:s.reasons.map(r=>r.name)})); }); };
+  wait(); })()`;
+
+function notifySignal(s) {
+  if (!cfg.notify || s.conf < cfg.minConf || !Notification.isSupported()) return;
+  const buy = s.side === 'BUY';
+  const n = new Notification({
+    title: `${buy ? '▲ KUP' : '▼ SPRZEDAJ'} ${s.sym}`,
+    body: `Cena ${s.price < 10 ? s.price.toFixed(4) : s.price.toFixed(2)} · pewność ${Math.round(s.conf * 100)}% · ${s.reasons.join(', ')}`,
+    silent: false
+  });
+  n.on('click', () => { win.show(); win.focus(); });
+  n.show();
+}
+
+function buildMenu() {
+  const t = [
+    { label: NAME, submenu: [
+      { role: 'about', label: `O aplikacji ${NAME}` },
+      { type: 'separator' },
+      { role: 'services', label: 'Usługi' },
+      { type: 'separator' },
+      { role: 'hide', label: `Ukryj ${NAME}` },
+      { role: 'hideOthers', label: 'Ukryj pozostałe' },
+      { role: 'unhide', label: 'Pokaż wszystkie' },
+      { type: 'separator' },
+      { role: 'quit', label: `Zakończ ${NAME}` }
+    ] },
+    { role: 'editMenu', label: 'Edycja' },
+    { label: 'Dane', submenu: [
+      ...SOURCES.map(([id, label]) => ({ label, type: 'radio', checked: cfg.source === id, click: () => setSource(id) })),
+      { type: 'separator' },
+      { label: 'Odświeżanie notowań', submenu: POLL.map(v => ({ label: `co ${v} s`, type: 'radio', checked: cfg.pollSec === v, click: () => { cfg.pollSec = v; save(); yahoo.setEvery(v * 1000); load(); } })) },
+      { label: 'Pobierz notowania teraz', accelerator: 'Shift+CmdOrCtrl+R', click: () => yahoo.pollNow() },
+      { type: 'separator' },
+      { label: 'Poza sesją Yahoo odpytywane jest najwyżej co 30 s', enabled: false }
+    ] },
+    { label: 'Sygnały', submenu: [
+      { label: 'Powiadomienia systemowe', type: 'checkbox', checked: cfg.notify, click: m => { cfg.notify = m.checked; save(); } },
+      { label: 'Minimalna pewność', submenu: [0.5, 0.6, 0.7, 0.8].map(v => ({ label: Math.round(v * 100) + '%', type: 'radio', checked: cfg.minConf === v, click: () => { cfg.minConf = v; save(); } })) }
+    ] },
+    { label: 'Widok', submenu: [
+      { label: 'Przeładuj', accelerator: 'CmdOrCtrl+R', click: () => load() },
+      { type: 'separator' }, { role: 'resetZoom', label: 'Rzeczywisty rozmiar' }, { role: 'zoomIn', label: 'Powiększ' }, { role: 'zoomOut', label: 'Pomniejsz' },
+      { type: 'separator' },
+      { label: 'Dopasuj okno do ekranu', accelerator: 'Alt+CmdOrCtrl+F', click: fitToScreen },
+      { label: 'Dopasuj panele do wysokości okna', type: 'checkbox', checked: fitPanels, accelerator: 'Alt+CmdOrCtrl+H', click: m => page(`Layout.setFit(${m.checked})`) },
+      { type: 'separator' },
+      { label: 'Domyślne ustawienia okien', accelerator: 'Alt+CmdOrCtrl+0', click: () => page('Layout.reset()') },
+      { label: 'Układ „Jeden ekran”', click: () => page('Layout.compact()') },
+      { label: 'Zapisz układ okien…', accelerator: 'Alt+CmdOrCtrl+S', click: () => page('Layout.promptSave()') },
+      { label: 'Moje układy', enabled: layouts.length > 0, submenu: layouts.length ? layouts.map((n, i) => ({ label: n, accelerator: i < 9 ? `Alt+CmdOrCtrl+${i + 1}` : undefined, click: () => page(`Layout.apply(${JSON.stringify(n)})`) })) : [{ label: 'Brak', enabled: false }] },
+      { label: 'Usuń układ', enabled: layouts.length > 0, submenu: layouts.length ? layouts.map(n => ({ label: n, click: () => { const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Usuń', 'Anuluj'], defaultId: 1, cancelId: 1, message: `Usunąć układ „${n}”?` }); if (r === 0) page(`Layout.remove(${JSON.stringify(n)})`); } })) : [{ label: 'Brak', enabled: false }] },
+      { type: 'separator' },
+      { role: 'toggleDevTools', label: 'Narzędzia deweloperskie' }
+    ] },
+    { label: 'Aktualizacje', submenu: [
+      { label: `Wersja ${app.getVersion()}` + (updater.U.state === 'ready' ? ` → ${updater.U.staged.ver} (gotowa)` : ''), enabled: false },
+      { label: updater.U.state === 'ready' ? 'Zainstaluj i uruchom ponownie' : 'Sprawdź aktualizacje…', click: () => updater.U.state === 'ready' ? updater.install(true) : updater.check({ manual: true }) },
+      { label: 'Automatyczne aktualizacje', type: 'checkbox', checked: cfg.autoUpdate, click: m => { cfg.autoUpdate = m.checked; save(); } },
+      { type: 'separator' },
+      { label: 'Token GitHub…', click: openTokenWindow }
+    ] },
+    { role: 'windowMenu', label: 'Okno' }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(t));
+}
+
+// Dopasuj okno do ekranu: rozciąga okno na cały obszar roboczy ekranu, na którym jest okno (bez paska menu i Docka).
+// Zawsze wypełnia ekran i włącza dopasowanie paneli do wysokości okna (bez przełączania w tę i z powrotem).
+let layouts = [], fitPanels = false; // nazwy zapisanych układów (strona wysyła je w konsoli: SG_LAYOUTS [...])
+const page = js => win && win.webContents.executeJavaScript(js).catch(() => {});
+function fitToScreen() {
+  if (!win) return;
+  if (win.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(fitToScreen, 300)); win.setFullScreen(false); return; }
+  if (win.isMaximized()) win.unmaximize();
+  const area = screen.getDisplayMatching(win.getBounds()).workArea;
+  win.setBounds(area);
+  page('Layout.setFit(true)');
+}
+
+let tokenWin;
+function openTokenWindow() {
+  if (tokenWin) return tokenWin.focus();
+  tokenWin = new BrowserWindow({ width: 520, height: 330, resizable: false, minimizable: false, parent: win, modal: false, title: 'Token GitHub', backgroundColor: '#0c1019',
+    webPreferences: { preload: path.join(__dirname, 'preload-token.js'), contextIsolation: true, sandbox: true } });
+  tokenWin.setMenu(null); tokenWin.loadFile(path.join(__dirname, 'token.html'));
+  tokenWin.on('closed', () => { tokenWin = null; });
+}
+ipcMain.handle('sg:token:has', () => !!updater.getToken());
+ipcMain.handle('sg:token:set', (e, t) => { const ok = updater.setToken(t); if (ok && t) setTimeout(() => updater.check({ manual: true }), 300); return ok; });
+// status aktualizacji widoczny w oknie (dymek w prawym dolnym rogu)
+function showUpdate(U) {
+  const v = app.getVersion(), q = JSON.stringify;
+  const m = {
+    checking: ['busy', 'Sprawdzam aktualizacje…', 0],
+    current: ['ok', `Masz najnowszą wersję (${v})`, 5000],
+    available: ['info', `Dostępna wersja ${U.latest && U.latest.ver} — menu Aktualizacje`, 15000],
+    downloading: ['busy', `Pobieram wersję ${U.latest && U.latest.ver}…`, 0],
+    ready: ['ok', `Wersja ${U.staged && U.staged.ver} gotowa — zainstaluje się przy ponownym uruchomieniu`, 20000],
+    error: ['err', 'Aktualizacje: ' + U.error, 12000],
+  }[U.state];
+  if (m) page(`window.SG_UPD&&SG_UPD(${q(m[0])},${q(m[1])},${m[2]})`);
+}
+updater.U.onchange = U => { buildMenu(); showUpdate(U); };
+
+function create() {
+  win = new BrowserWindow({
+    ...cfg.bounds, minWidth: 900, minHeight: 600, title: NAME, backgroundColor: '#07090f',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  });
+  win.on('page-title-updated', e => e.preventDefault()); // tytuł okna zawsze „Signal Grid US”
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
+  win.webContents.on('did-finish-load', () => win.webContents.executeJavaScript(HOOK).catch(() => {}));
+  win.webContents.on('console-message', (...a) => {
+    const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
+    if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }
+    else if (typeof msg === 'string' && msg.startsWith('SG_FIT ')) { const v = msg.slice(7) === '1'; if (v !== fitPanels) { fitPanels = v; buildMenu(); } }
+    else if (typeof msg === 'string' && msg.startsWith('SG_LAYOUTS ')) { try { layouts = JSON.parse(msg.slice(11)); buildMenu(); } catch {} }
+  });
+  // przełącznik źródła na stronie zmienia hash → zapamiętaj go
+  win.webContents.on('did-navigate-in-page', (e, url) => { const h = new URL(url).hash.slice(1); if (SOURCES.some(s => s[0] === h) && h !== cfg.source) { cfg.source = h; save(); buildMenu(); } });
+  win.on('close', () => { cfg.bounds = win.getBounds(); save(); });
+  load();
+  // test dymny: SG_SMOKE=plik.png → zrzut po 15 s, błędy na stdout, wyjście
+  if (process.env.SG_SMOKE) setTimeout(async () => {
+    if (process.env.SG_SMOKE_LAYOUT) { await page("Layout.saveAs('Test A')"); await new Promise(r => setTimeout(r, 400)); const v = Menu.getApplicationMenu().items.find(i => i.label === 'Widok').submenu.items; console.log('LAYOUT_MENU', v.map(i => i.label + (i.submenu ? '[' + i.submenu.items.map(x => x.label).join(',') + ']' : '')).join(' | ')); }
+    if (process.env.SG_SMOKE_FIT) { fitToScreen(); await new Promise(r => setTimeout(r, 800)); console.log('FIT', JSON.stringify(win.getBounds()), JSON.stringify(screen.getPrimaryDisplay().workArea), await win.webContents.executeJavaScript('JSON.stringify({fit:Layout.fit,docH:document.documentElement.scrollHeight,winH:innerHeight})')); await win.webContents.capturePage().then(i => fs.writeFileSync('/tmp/fit.png', i.toPNG())); fitToScreen(); await new Promise(r => setTimeout(r, 500)); console.log('UNFIT', JSON.stringify(win.getBounds())); }
+    const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.SG_SMOKE, img.toPNG());
+    const r = await win.webContents.executeJavaScript('JSON.stringify({errs:window.__errs||[],mode:document.getElementById("mode").textContent,mkt:document.getElementById("mkt").textContent,sub:document.getElementById("sub").textContent,sig:SIM.stats.signals,hook:!!window.__sgHook,hash:location.hash,px:SIM.assets.map(a=>a.sym+"="+a.price.toFixed(2)).join(" "),hist:document.querySelector(".hs-st").textContent})');
+    console.log('SMOKE', r, 'menu:', Menu.getApplicationMenu().items.map(i => i.label).join('|')); app.quit();
+  }, 15000);
+}
+
+app.setName(NAME);
+app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: app.getVersion() });
+app.whenReady().then(() => { buildMenu(); create(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) create(); }); });
+app.on('window-all-closed', () => app.quit());
+// pobrana aktualizacja instaluje się przy zamknięciu
+app.on('before-quit', () => { if (updater.U.state === 'ready') updater.install(false); });
+app.whenReady().then(() => {
+  // sprawdzenie od razu przy uruchomieniu (gdy strona się wczyta), potem co 6 h;
+  // bez automatycznych aktualizacji tylko informuje o nowej wersji, nie pobiera
+  const tick = () => updater.check({ auto: !!cfg.autoUpdate });
+  if (win) win.webContents.once('did-finish-load', () => setTimeout(tick, 800)); else setTimeout(tick, 1500);
+  setInterval(tick, 6 * 3600 * 1000);
+});

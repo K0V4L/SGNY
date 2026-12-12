@@ -1,0 +1,32 @@
+Signal Grid US — instalacja na macOS
+=============================
+
+1. Rozpakuj ZIP pasujący do Twojego Maca:
+   - Signal-Grid-US-macOS-arm64.zip — Mac z procesorem M1/M2/M3/M4 (Apple)
+   - Signal-Grid-US-macOS-x64.zip     — starszy Mac z procesorem Intel
+   (Sprawdzisz w menu  → Ten Mac → „Układ” lub „Procesor”.)
+
+2. Przeciągnij „Signal Grid US.app” do folderu Aplikacje.
+
+3. Aplikacja nie jest podpisana certyfikatem Apple, więc za pierwszym razem
+   otwórz Terminal i wklej jedną linię (zdejmuje blokadę kwarantanny i podpisuje lokalnie):
+
+   xattr -cr "/Applications/Signal Grid US.app" && codesign --force --deep --sign - "/Applications/Signal Grid US.app"
+
+4. Repozytorium jest prywatne, więc do automatycznych aktualizacji ustaw token:
+   menu Aktualizacje → Token GitHub… (token fine-grained, tylko repo K0V4L/signal-grid-us, Contents: Read-only).
+
+5. Uruchom Signal Grid US z Launchpada lub folderu Aplikacje.
+
+W aplikacji:
+- Menu „Dane”: Auto, Yahoo Finance, Symulacja (wybór zapamiętywany) oraz odświeżanie notowań co 2–30 s.
+  Yahoo nie ma strumienia na żywo, więc aplikacja odpytuje notowania co kilka sekund. Poza sesją ceny stoją —
+  stan rynku (otwarty / przed sesją / po sesji / zamknięty) widać w nagłówku.
+- Menu „Sygnały”: powiadomienia systemowe macOS o sygnałach KUP/SPRZEDAJ (maks. 1 na 20 s) i próg pewności.
+- Cmd+R przeładowuje, Cmd +/− zmienia powiększenie, Ctrl+Cmd+F pełny ekran.
+- Transakcje są papierowe (bez prawdziwych zleceń). To nie jest porada inwestycyjna.
+
+Budowa ze źródeł (na Macu, wymaga Node.js 22+ — yahoo-finance2 4.x):
+   npm install
+   npm start            # uruchomienie bez pakowania
+   npm run build:mac    # paczki .app w folderze out/

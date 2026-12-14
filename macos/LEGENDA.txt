@@ -237,8 +237,8 @@ rządzą emocje (strach i chciwość), w długim cena dąży do wartości firmy.
 • OD SZCZYTU: spadek od maksimum z 52 tygodni. KONTRARIANIZM — przy podobnym marginesie wyżej są
   spółki chwilowo niepopularne (dalej od szczytu).
 • PANELE Z OKAZJI (domyślnie włączone; przełącznik „panele: przypięte + okazje” albo menu Dane):
-  główne okno pokazuje spółki przypięte 📌 (domyślnie Apple i NVIDIA) i najlepsze okazje z rankingu,
-  razem do 10. Po nowym skanie lista się odświeża (główne okno się przeładuje). „📌 Przypnij” /
+  główne okno pokazuje najlepsze okazje z rankingu (do 10). Spółki przypięte 📌 (domyślnie żadne)
+  są dodawane na początku listy. Po nowym skanie lista się odświeża (główne okno się przeładuje). „📌 Przypnij” /
   „📌 Odepnij” w wierszu zmienia przypięte. Ręczna zmiana listy w oknie Spółki wyłącza ten tryb.
 • „+ Lista” (gdy tryb wyłączony) dodaje spółkę do śledzonych (przeładowuje główne okno), „Kup” kupuje całe akcje za kwotę
   z ustawień po cenie rynkowej na bieżącym koncie (na żywo z potwierdzeniem).

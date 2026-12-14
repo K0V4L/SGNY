@@ -21,7 +21,9 @@ if (cfg.broker !== 'live') cfg.broker = 'paper'; // domyślnie zawsze konto papi
 delete cfg.auto; // dawny automat sygnałów minutowych (do v1.0.x) — zastąpiony automatem value investing
 // value investing: ustawienia automatu wartości, spółki kupione przez niego (valueHeld) i dzień ostatniego przebiegu
 // autoList: lista spółek w panelach = przypięte (pinned) + najlepsze okazje ze skanera (value/list.js); applied = ostatnio ustawiona przez aplikację
-cfg.value = { autoList: true, pinned: ['AAPL', 'NVDA'], applied: [], ...VALUE_DEFAULTS, ...(cfg.value || {}) };
+cfg.value = { autoList: true, pinned: [], applied: [], ...VALUE_DEFAULTS, ...(cfg.value || {}) };
+// 12.2026: użytkownik chce w panelach TYLKO najlepsze okazje ze skanera — jednorazowo zdejmujemy dawne domyślne przypięcia (AAPL, NVDA)
+if (cfg.value.listV !== 2) cfg.value = { ...cfg.value, pinned: [], autoList: true, applied: [], listV: 2 };
 if (!cfg.valueHeld || typeof cfg.valueHeld !== 'object') cfg.valueHeld = {};
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
 

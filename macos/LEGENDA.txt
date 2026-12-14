@@ -217,6 +217,40 @@ pozycji (potrzeba co najmniej 2).
 
 
 ------------------------------------------------------------
+SKANER WARTOŚCI · VALUE INVESTING (menu Handel, ⌘U)
+------------------------------------------------------------
+Szuka spółek notowanych wyraźnie PONIŻEJ ich wartości wewnętrznej. W krótkim terminie rynkiem
+rządzą emocje (strach i chciwość), w długim cena dąży do wartości firmy.
+• Spółki do skanu: filtry Yahoo „niedowartościowane duże spółki” i „niedowartościowane spółki
+  wzrostowe”, ok. 100 dużych spółek z S&P 500 z różnych sektorów i Twoja lista. Dane Yahoo Finance,
+  skan najwyżej co 6 godzin (fundamenty zmieniają się co kwartał). ETF-y są pomijane.
+• WARTOŚĆ GODZIWA = mediana z trzech wycen: liczba Grahama √(22,5 × zysk na akcję × wartość
+  księgowa na akcję), wzór Grahama ze wzrostem, DCF wolnych przepływów (10 lat, dyskonto 9%).
+  Najedź na wartość, aby zobaczyć każdą z wycen.
+• MARGINES BEZPIECZEŃSTWA = o ile cena jest niższa od wartości (zasada Grahama, zwykle 20–40%).
+  Chroni przed błędem w wycenie i pogorszeniem koniunktury. Zielony = od progu, żółty = mniej.
+• OCENA 0–10 = 6 filarów, każdy 0–2 pkt (najedź na ocenę: ✓ mocne strony, ✗ słabe):
+  niskie C/Z (cena do zysku), niskie C/WK (cena do wartości księgowej), silne wolne przepływy
+  (FCF do kapitalizacji), niskie zadłużenie (dług do kapitału), wysokie ROE (zwrot z kapitału),
+  fosa ekonomiczna (trwała przewaga: marża brutto ≥ 40%, marża operacyjna ≥ 15%, sprzedaż nie
+  spada, kapitalizacja ≥ 10 mld USD). Brak danych = filar się nie liczy.
+• OKAZJA (zielony pasek przy spółce): margines i ocena od progów, zysk i wolne przepływy dodatnie,
+  żaden filar nie ma 0 pkt (np. dług ≥ 150% kapitału, ROE < 10% albo C/Z > 20 wyklucza).
+• OD SZCZYTU: spadek od maksimum z 52 tygodni. KONTRARIANIZM — przy podobnym marginesie wyżej są
+  spółki chwilowo niepopularne (dalej od szczytu).
+• „+ Lista” dodaje spółkę do śledzonych (przeładowuje główne okno), „Kup” kupuje całe akcje za kwotę
+  z ustawień po cenie rynkowej na bieżącym koncie (na żywo z potwierdzeniem).
+• AUTOMAT (przełącznik u góry, tylko konto papierowe): raz dziennie w trakcie sesji skanuje,
+  SPRZEDAJE spółki z portfela automatu, gdy cena dojdzie do wartości godziwej albo zepsują się
+  fundamenty (ocena poniżej progu, strata), i KUPUJE najlepsze okazje za ustaloną kwotę, do limitu
+  spółek. DŁUGI HORYZONT: bez stop-lossa i take-profitu — trzyma miesiącami lub latami.
+  „Uruchom teraz” robi przebieg od razu (gdy rynek jest otwarty). ● przy spółce = w portfelu
+  automatu. Zlecenia mają znaczek AUTO w oknie konta. Ustawienia także w menu Handel.
+• To model, nie porada inwestycyjna: niska cena bywa uzasadniona (pułapka wartości), a dane Yahoo
+  bywają niepełne (zwłaszcza dla banków).
+
+
+------------------------------------------------------------
 OBSŁUGA OKIEN
 ------------------------------------------------------------
 • Przeciągnij nagłówek okna, aby je przenieść; uchwyt w prawym dolnym rogu zmienia rozmiar;
@@ -227,10 +261,7 @@ OBSŁUGA OKIEN
   ⇧⌘R pobierz notowania teraz.
 • Menu Handel: ⌘T okno „Konto Alpaca” (kapitał, pozycje, zlecenia, nowe zlecenie) oraz wybór
   konta: papierowe (domyślne, wirtualne pieniądze) albo na żywo (każde zlecenie potwierdzasz).
-  ⇧⌘T automat (tylko konto papierowe): sygnał KUP kupuje całe akcje za ok. ustaloną kwotę i od razu
-  składa w Alpace stop-loss (−1%) i take-profit (+2%) — pilnuje ich Alpaca, także gdy aplikacja jest
-  wyłączona. SPRZEDAJ anuluje SL/TP i zamyka pozycję (zamknięcie przechodzi zawsze). Działa tylko w sesji
-  i tylko dla danych na żywo. Po uruchomieniu aplikacja odczytuje otwarte pozycje z Alpaki, więc strategia
-  o nich pamięta. W oknie konta zlecenia z SL/TP mają dopisek „+ SL/TP”. Na koncie na żywo zlecenia
-  składasz ręcznie.
+  ⇧⌘T AUTOMAT VALUE INVESTING (tylko konto papierowe) — zastąpił dawny automat sygnałów minutowych.
+  Sygnały minutowe (powrót do średniej) zostają w panelach tylko jako podgląd i nie składają zleceń.
+  ⌘U okno „Skaner wartości” — opis niżej.
 • Menu Sygnały: powiadomienia systemowe o sygnałach i ich minimalna pewność.

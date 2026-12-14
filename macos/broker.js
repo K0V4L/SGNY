@@ -66,14 +66,14 @@ function render(s) {
 function renderAuto(a) {
   const paper = mode === 'paper', on = !!a.on;
   $('auto').className = 'auto' + (on ? ' on' : ''); $('auto-sw').className = 'sw' + (on ? ' on' : ''); $('auto-sw').disabled = !paper;
-  $('auto-t').textContent = !paper ? 'Automat działa tylko na koncie papierowym' : on ? 'Automat włączony — sygnały składają zlecenia' : 'Automat wyłączony';
-  $('auto-d').textContent = paper ? `KUP: $${a.usd} (do $${a.maxPerSym} w spółce) · SPRZEDAJ: zamknięcie pozycji · pewność od ${Math.round((a.minConf || 0) * 100)}% · dziś ${a.today && a.today.count || 0}/${a.maxPerDay} zleceń · ustawienia: menu Handel` : '';
+  $('auto-t').textContent = !paper ? 'Automat działa tylko na koncie papierowym' : on ? 'Automat value investing włączony' : 'Automat value investing wyłączony';
+  $('auto-d').textContent = paper ? `Raz dziennie w sesji · KUP: spółki z marginesem bezpieczeństwa od ${Math.round((a.minMargin || 0) * 100)}% i oceną od ${a.minScore}/10, po $${a.usd} · SPRZEDAJ: cena = wartość godziwa lub słabsze fundamenty · portfel ${a.held || 0}/${a.maxPositions} spółek${a.lastRun ? ' · ostatnio ' + a.lastRun : ''} · Skaner wartości: ⌘U` : '';
   const log = a.log || [], tb = $('autolog'); $('autolog-w').hidden = !log.length; tb.textContent = '';
   for (const e of log) {
     const tr = tb.insertRow();
     cell(tr, new Date(e.t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })); cell(tr, e.sym);
-    cell(tr, (e.side === 'BUY' ? 'KUP' : 'SPRZEDAJ') + (e.conf ? ' ' + Math.round(e.conf * 100) + '%' : ''), e.side === 'BUY' ? 'up' : 'dn');
-    cell(tr, e.action === 'buy' ? (e.order.qty ? `zakup ${qtyTxt(e.order.qty)} szt. + SL/TP` : `zakup za ${money(+e.order.notional)}`) : e.action === 'close' ? 'zamknięcie pozycji' : 'błąd: ' + e.why, e.action === 'error' ? 'dn' : '');
+    cell(tr, e.side === 'BUY' ? 'KUP' : 'SPRZEDAJ', e.side === 'BUY' ? 'up' : 'dn');
+    cell(tr, e.action === 'buy' ? `zakup ${qtyTxt(e.order.qty)} szt. · ${e.why}` : e.action === 'close' ? `zamknięcie pozycji · ${e.why}` : e.action === 'skip' ? 'pominięte: ' + e.why : 'błąd: ' + e.why, e.action === 'error' ? 'dn' : '');
   }
 }
 async function refresh(quiet) {

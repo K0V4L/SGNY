@@ -1,3 +1,4 @@
+// NIEUŻYWANY od wprowadzenia automatu value investing (value/auto.js) — dawny automat sygnałów minutowych, zostawiony do ewentualnego powrotu.
 // Automatyczne zlecenia z sygnałów — WYŁĄCZNIE konto papierowe Alpaca.
 // Sygnał KUP: kupuje całe akcje za ok. stałą kwotę jako zlecenie BRACKET (rynkowe + stop-loss −1% + take-profit +2%, GTC),
 // więc SL i TP pilnuje Alpaca także przy wyłączonej aplikacji. Najwyżej jedna pozycja w spółce, do limitu kwoty.

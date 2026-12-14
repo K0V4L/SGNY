@@ -5,7 +5,8 @@ const NAME = 'Signal Grid US';
 const updater = require('./updater');
 const feed = require('./feed');
 const alpaca = require('./broker/alpaca');
-const { createAuto, DEFAULTS: AUTO_DEFAULTS } = require('./broker/auto');
+const valueData = require('./value/data');
+const { createValueAuto, DEFAULTS: VALUE_DEFAULTS } = require('./value/auto');
 const path = require('path'), fs = require('fs');
 
 const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['alpaca', 'Alpaca (IEX)'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
@@ -16,7 +17,10 @@ try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catc
 if (!SOURCES.some(s => s[0] === cfg.source)) cfg.source = 'auto';
 if (!POLL.includes(cfg.pollSec)) cfg.pollSec = 5;
 if (cfg.broker !== 'live') cfg.broker = 'paper'; // domyślnie zawsze konto papierowe
-cfg.auto = { ...AUTO_DEFAULTS, ...(cfg.auto || {}) };
+delete cfg.auto; // dawny automat sygnałów minutowych (do v1.0.x) — zastąpiony automatem value investing
+// value investing: ustawienia automatu wartości, spółki kupione przez niego (valueHeld) i dzień ostatniego przebiegu
+cfg.value = { ...VALUE_DEFAULTS, ...(cfg.value || {}) };
+if (!cfg.valueHeld || typeof cfg.valueHeld !== 'object') cfg.valueHeld = {};
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
 
 // klucze API (EODHD, Twelve Data, Stooq, Alpaca) — zaszyfrowane safeStorage w pęku kluczy, nigdy nie trafiają do strony
@@ -76,8 +80,7 @@ function setSource(id) {
 const HOOK = `(()=>{ if(window.__sgHook) return; window.__sgHook=1; let last=0;
   const wait=()=>{ if(!window.SIM||!SIM.on) return setTimeout(wait,500);
     SIM.on('signal',s=>{ const now=Date.now(); if(now-last<20000) return; last=now;
-      console.log('SG_SIGNAL '+JSON.stringify({side:s.side,sym:s.sym,price:s.price,conf:s.conf,reasons:s.reasons.map(r=>r.name)})); });
-    SIM.on('signal',s=>{ if(SIM.feed) console.log('SG_TRADE '+JSON.stringify({side:s.side,sym:s.sym,price:s.price,conf:s.conf})); }); };
+      console.log('SG_SIGNAL '+JSON.stringify({side:s.side,sym:s.sym,price:s.price,conf:s.conf,reasons:s.reasons.map(r=>r.name)})); }); };
   wait(); })()`;
 
 function notifySignal(s) {
@@ -122,11 +125,13 @@ function buildMenu() {
       { label: 'Konto papierowe (wirtualne pieniądze)', type: 'radio', checked: cfg.broker === 'paper', click: () => setBroker('paper') },
       { label: 'Konto na żywo (prawdziwe pieniądze)…', type: 'radio', checked: cfg.broker === 'live', click: () => setBroker('live') },
       { type: 'separator' },
-      { label: cfg.broker === 'paper' ? 'Automatyczne zlecenia z sygnałów' : 'Automatyczne zlecenia (tylko konto papierowe)', type: 'checkbox', enabled: cfg.broker === 'paper', checked: cfg.auto.on && cfg.broker === 'paper', accelerator: 'Shift+CmdOrCtrl+T', click: m => setAuto({ on: m.checked }) },
-      { label: 'Kwota jednego zakupu', submenu: [100, 250, 500, 1000, 2500].map(v => ({ label: '$' + v, type: 'radio', checked: cfg.auto.usd === v, click: () => setAuto({ usd: v }) })) },
-      { label: 'Maks. pozycja w jednej spółce', submenu: [500, 1000, 2000, 5000, 10000].map(v => ({ label: '$' + v, type: 'radio', checked: cfg.auto.maxPerSym === v, click: () => setAuto({ maxPerSym: v }) })) },
-      { label: 'Minimalna pewność sygnału', submenu: [0.6, 0.7, 0.8, 0.9].map(v => ({ label: Math.round(v * 100) + '%', type: 'radio', checked: cfg.auto.minConf === v, click: () => setAuto({ minConf: v }) })) },
-      { label: 'Maks. zakupów automatu dziennie', submenu: [5, 10, 20, 50].map(v => ({ label: String(v), type: 'radio', checked: cfg.auto.maxPerDay === v, click: () => setAuto({ maxPerDay: v }) })) },
+      { label: cfg.broker === 'paper' ? 'Automat value investing (raz dziennie)' : 'Automat value investing (tylko konto papierowe)', type: 'checkbox', enabled: cfg.broker === 'paper', checked: cfg.value.on && cfg.broker === 'paper', accelerator: 'Shift+CmdOrCtrl+T', click: m => setValue({ on: m.checked }) },
+      { label: 'Kwota zakupu jednej spółki', submenu: [250, 500, 1000, 2500, 5000].map(v => ({ label: '$' + v, type: 'radio', checked: cfg.value.usd === v, click: () => setValue({ usd: v }) })) },
+      { label: 'Maks. spółek w portfelu', submenu: [5, 10, 15, 20].map(v => ({ label: String(v), type: 'radio', checked: cfg.value.maxPositions === v, click: () => setValue({ maxPositions: v }) })) },
+      { label: 'Minimalny margines bezpieczeństwa', submenu: [0.2, 0.25, 0.3, 0.4].map(v => ({ label: Math.round(v * 100) + '%', type: 'radio', checked: cfg.value.minMargin === v, click: () => setValue({ minMargin: v }) })) },
+      { label: 'Minimalna ocena jakości', submenu: [5, 6, 7, 8].map(v => ({ label: v + '/10', type: 'radio', checked: cfg.value.minScore === v, click: () => setValue({ minScore: v }) })) },
+      { type: 'separator' },
+      { label: 'Skaner wartości (value investing)…', accelerator: 'CmdOrCtrl+U', click: openValueWindow },
       { type: 'separator' },
       { label: 'Klucze Alpaca: menu Dane → Klucze API (⌘K)', enabled: false }
     ] },
@@ -208,31 +213,6 @@ function setBroker(mode) {
   if (brokerWin) { brokerWin.setTitle(brokerTitle()); brokerWin.webContents.send('sg:broker:changed'); }
   pushAccount();
 }
-// automat: sygnały z danych na żywo → zlecenia na koncie papierowym (broker/auto.js)
-const auto = createAuto({ settings: () => cfg.auto, mode: () => cfg.broker, keys: alpacaKeys, api: alpaca,
-  onEvent: e => {
-    if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
-    if (!Notification.isSupported()) return;
-    const n = new Notification({ title: e.action === 'error' ? `Automat: błąd ${e.sym}` : `Automat (papierowe): ${e.action === 'buy' ? 'KUP' : 'SPRZEDAJ'} ${e.sym}`,
-      body: e.action === 'error' ? e.why : e.action === 'buy' ? `Zakup ${e.order.qty} szt. ze stop-lossem i take-profitem w Alpace · pewność ${Math.round(e.conf * 100)}%` : `Zamknięcie pozycji · pewność ${Math.round(e.conf * 100)}%`, silent: true });
-    n.on('click', openBrokerWindow); n.show();
-  } });
-function autoSignal(s) {
-  if (!cfg.auto.on || cfg.broker !== 'paper') return;
-  const last = feed.last; // tylko świeże notowania na żywo, nigdy symulacja
-  if (!last || !last.ok || Date.now() - last.t > 120000) return;
-  auto.handle(s).catch(() => {});
-}
-function setAuto(upd) {
-  if (upd.on && cfg.broker !== 'paper') upd.on = false;
-  if (upd.on && !cfg.auto.on) {
-    const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Włącz automat', 'Anuluj'], defaultId: 0, cancelId: 1, message: 'Włączyć automatyczne zlecenia z sygnałów?',
-      detail: `Tylko konto papierowe Alpaca (wirtualne pieniądze), tylko w trakcie sesji i tylko dla danych na żywo.\nKUP (cena mocno poniżej średniej z 2 h): zakup za $${cfg.auto.usd}, najwyżej $${cfg.auto.maxPerSym} w jednej spółce.\nSPRZEDAJ: zamknięcie pozycji — stop-loss −1%, take-profit +2%, powrót do średniej, po 2 h albo 5 min przed końcem sesji.\nPewność od ${Math.round(cfg.auto.minConf * 100)}%, najwyżej ${cfg.auto.maxPerDay} zakupów dziennie. Ustawienia: menu Handel.` });
-    if (r !== 0) upd.on = false;
-  }
-  cfg.auto = { ...cfg.auto, ...upd }; save(); buildMenu(); pushAccount();
-  if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
-}
 // tylko okno „Konto Alpaca” może wołać te funkcje
 const fromBroker = e => brokerWin && e.sender === brokerWin.webContents;
 const err = e => ({ ok: false, error: String(e && e.message || e).slice(0, 240) });
@@ -244,7 +224,7 @@ function confirmLive(message, detail) {
 }
 ipcMain.handle('sg:broker:state', e => brokerCall(e, async () => {
   const mode = cfg.broker, k = alpacaKeys(mode);
-  const base = { mode, hasKeys: { paper: !!alpacaKeys('paper'), live: !!alpacaKeys('live') }, auto: { ...cfg.auto, on: cfg.auto.on && mode === 'paper', today: auto.today, log: auto.log.slice(0, 20) } };
+  const base = { mode, hasKeys: { paper: !!alpacaKeys('paper'), live: !!alpacaKeys('live') }, auto: { ...cfg.value, on: cfg.value.on && mode === 'paper', held: Object.keys(cfg.valueHeld).length, lastRun: cfg.valueRun || '', log: valueAuto.log.slice(0, 20) } };
   if (!k) return { ...base, account: null };
   const [account, positions, orders, clock] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k), alpaca.orders(mode, k), alpaca.clock(mode, k).catch(() => null)]);
   return { ...base, account, positions, orders, clock };
@@ -278,12 +258,90 @@ async function pushAccount() {
   const send = x => { if (win && !win.isDestroyed()) win.webContents.send('sg:broker:account', x); };
   if (!k) return send(null);
   acctBusy = true;
-  try { const [a, p] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k)]); send({ mode, ...a, positions: p.length, list: p.map(x => ({ sym: x.sym, qty: x.qty, avg: x.avg, side: x.side })), auto: !!cfg.auto.on && mode === 'paper', t: Date.now() }); }
+  try { const [a, p] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k)]); send({ mode, ...a, positions: p.length, list: p.map(x => ({ sym: x.sym, qty: x.qty, avg: x.avg, side: x.side, value: mode === 'paper' && !!cfg.valueHeld[x.sym] })), auto: !!cfg.value.on && mode === 'paper', t: Date.now() }); }
   catch (e) { send({ mode, error: String(e && e.message || e).slice(0, 160), t: Date.now() }); }
   finally { acctBusy = false; }
 }
 app.whenReady().then(() => { const t = setInterval(pushAccount, 15000); t.unref && t.unref(); });
-ipcMain.handle('sg:broker:auto', (e, on) => { if (fromBroker(e)) setAuto({ on: !!on }); return cfg.auto.on; });
+ipcMain.handle('sg:broker:auto', (e, on) => { if (fromBroker(e)) setValue({ on: !!on }); return cfg.value.on; });
+// ===== Value investing: skaner spółek poniżej wartości i automat wartości (value/*.js) =====
+let valueWin, valueMsg = '';
+const watchSyms = async () => { try { const l = JSON.parse(await win.webContents.executeJavaScript('JSON.stringify(typeof SYMBOLS!=="undefined"?SYMBOLS:[])')); return Array.isArray(l) ? l.filter(x => typeof x === 'string') : []; } catch { return []; } };
+const valueOpt = () => ({ minMargin: cfg.value.minMargin, minScore: cfg.value.minScore, sellMargin: cfg.value.sellMargin, exitScore: cfg.value.exitScore });
+const valueChanged = () => { if (valueWin && !valueWin.isDestroyed()) valueWin.webContents.send('sg:value:changed'); };
+async function valueScan(extra = [], force = false) {
+  const r = await valueData.scan({ extra: [...new Set([...extra, ...(await watchSyms()), ...Object.keys(cfg.valueHeld)])], opt: valueOpt(), force,
+    onProgress: m => { valueMsg = m; valueChanged(); } });
+  valueMsg = ''; valueChanged(); return r;
+}
+const valueAuto = createValueAuto({ settings: () => cfg.value, mode: () => cfg.broker, keys: alpacaKeys, api: alpaca, scan: extra => valueScan(extra),
+  held: () => cfg.valueHeld, setHeld: h => { cfg.valueHeld = h; save(); }, lastRun: () => cfg.valueRun || '', setLastRun: d => { cfg.valueRun = d; save(); },
+  onEvent: e => {
+    valueChanged(); if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
+    if (!Notification.isSupported() || e.action === 'skip') return;
+    const n = new Notification({ title: e.action === 'error' ? `Automat wartości: błąd ${e.sym}` : `Automat wartości (papierowe): ${e.action === 'buy' ? 'KUP' : 'SPRZEDAJ'} ${e.sym}`,
+      body: e.action === 'error' ? e.why : `${e.why} · cena $${(+e.price).toFixed(2)}, wartość godziwa $${(+e.fair).toFixed(2)}`, silent: true });
+    n.on('click', openValueWindow); n.show();
+  } });
+// raz dziennie w trakcie sesji (sprawdzane co 10 min; pierwszy raz 2 min po uruchomieniu)
+const valueTick = () => { if (cfg.value.on && cfg.broker === 'paper') valueAuto.run().then(valueChanged).catch(() => {}); };
+app.whenReady().then(() => {
+  valueData.configure({ file: path.join(app.getPath('userData'), 'wartosc.json') });
+  setTimeout(valueTick, 120000); const t = setInterval(valueTick, 600000); t.unref && t.unref();
+});
+function openValueWindow() {
+  if (valueWin) return valueWin.focus();
+  valueWin = new BrowserWindow({ width: 1180, height: 820, minWidth: 860, minHeight: 520, parent: win, title: 'Skaner wartości — value investing', backgroundColor: '#0c1019',
+    webPreferences: { preload: path.join(__dirname, 'preload-value.js'), contextIsolation: true, sandbox: true } });
+  valueWin.setMenu(null); valueWin.loadFile(path.join(__dirname, 'value.html'));
+  valueWin.on('page-title-updated', e => e.preventDefault());
+  valueWin.on('closed', () => { valueWin = null; });
+}
+function setValue(upd) {
+  if (upd.on && cfg.broker !== 'paper') upd.on = false;
+  if (upd.on && !cfg.value.on) {
+    const v = cfg.value, r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Włącz automat wartości', 'Anuluj'], defaultId: 0, cancelId: 1, message: 'Włączyć automat value investing?',
+      detail: `Tylko konto papierowe Alpaca (wirtualne pieniądze). Raz dziennie w trakcie sesji:\nKUP spółki z marginesem bezpieczeństwa od ${Math.round(v.minMargin * 100)}% i oceną jakości od ${v.minScore}/10 — po $${v.usd}, najwyżej ${v.maxPositions} spółek.\nSPRZEDAJ, gdy cena dojdzie do wartości godziwej albo fundamenty się pogorszą.\nBez stop-lossa — to inwestycja długoterminowa. Sygnały minutowe w panelach są tylko podglądem i nie składają zleceń.` });
+    if (r !== 0) upd.on = false;
+  }
+  cfg.value = { ...cfg.value, ...upd }; save(); buildMenu(); valueChanged(); pushAccount();
+  if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
+  if (['minMargin', 'minScore', 'sellMargin', 'exitScore'].some(k => k in upd)) valueData.rescore(valueOpt());
+  if (upd.on) valueTick();
+}
+const fromValue = e => valueWin && e.sender === valueWin.webContents;
+async function valueCall(e, fn) { if (!fromValue(e)) return { ok: false, error: 'brak dostępu' }; try { return { ok: true, ...(await fn()) }; } catch (x) { return err(x); } }
+ipcMain.handle('sg:value:state', e => valueCall(e, async () => {
+  const last = valueData.cached();
+  return { mode: cfg.broker, hasKeys: !!alpacaKeys('paper'), settings: cfg.value, held: cfg.valueHeld, lastRun: cfg.valueRun || '', log: valueAuto.log.slice(0, 30), busy: !!valueMsg, msg: valueMsg,
+    watch: await watchSyms(), scan: last ? { t: last.t, count: last.count, detailed: last.detailed, source: last.source, list: last.list.slice(0, 250) } : null };
+}));
+ipcMain.handle('sg:value:scan', (e, force) => valueCall(e, async () => { await valueScan([], !!force); return {}; }));
+ipcMain.handle('sg:value:set', (e, upd) => valueCall(e, async () => {
+  const ok = { on: v => typeof v === 'boolean', usd: v => v >= 50 && v <= 100000, maxPositions: v => Number.isInteger(v) && v >= 1 && v <= 50,
+    minMargin: v => v >= 0 && v <= 0.8, minScore: v => v >= 0 && v <= 10, sellMargin: v => v >= -0.5 && v <= 0.5, exitScore: v => v >= 0 && v <= 10 };
+  const u = {}; for (const [k, v] of Object.entries(upd || {})) if (ok[k] && ok[k](v)) u[k] = v;
+  setValue(u); return { settings: cfg.value };
+}));
+ipcMain.handle('sg:value:run', e => valueCall(e, async () => valueAuto.run({ force: true })));
+// dodanie spółki do listy śledzonych na stronie (przeładowuje stronę jak okno „Spółki”)
+ipcMain.handle('sg:value:watch', (e, sym, name) => valueCall(e, async () => {
+  sym = String(sym || '').toUpperCase(); if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(sym)) throw new Error('zły symbol');
+  const r = await win.webContents.executeJavaScript(`(()=>{const l=WATCH.list.slice();if(l.some(x=>x.sym===${JSON.stringify(sym)}))return 'jest';if(l.length>=WATCH.MAX)return 'limit';l.push({sym:${JSON.stringify(sym)},name:${JSON.stringify(String(name || sym).slice(0, 60))}});if(!WATCH.save(l))return 'błąd';setTimeout(()=>location.reload(),50);return 'ok'})()`);
+  if (r === 'limit') throw new Error('lista śledzonych spółek jest pełna (12) — usuń którąś w oknie Spółki');
+  if (r === 'błąd') throw new Error('nie udało się zapisać listy');
+  return { added: r === 'ok' };
+}));
+// ręczny zakup z okna skanera: rynkowe, całe akcje, bieżący tryb konta (na żywo z potwierdzeniem)
+ipcMain.handle('sg:value:buy', (e, sym, qty) => valueCall(e, async () => {
+  const mode = cfg.broker, k = alpacaKeys(mode); if (!k) throw new Error('brak kluczy Alpaca dla konta ' + (mode === 'live' ? 'na żywo' : 'papierowego'));
+  const o = alpaca.buildOrder({ sym, side: 'buy', by: 'qty', qty: Math.floor(+qty), type: 'market', tif: 'day' });
+  if (!confirmLive('Złożyć zlecenie na prawdziwym koncie?', `KUP ${o.qty} szt. ${o.symbol} po cenie rynkowej · DAY`)) throw new Error('anulowano');
+  const order = await alpaca.place(mode, k, o); if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
+  return { order, mode };
+}));
+ipcMain.handle('sg:value:broker', e => { if (fromValue(e)) openBrokerWindow(); });
+ipcMain.handle('sg:value:keys', e => { if (fromValue(e)) openKeysWindow(); });
 ipcMain.handle('sg:broker:mode', (e, m) => { if (fromBroker(e)) setBroker(m === 'live' ? 'live' : 'paper'); return cfg.broker; });
 
 let tokenWin;
@@ -323,7 +381,6 @@ function create() {
   win.webContents.on('console-message', (...a) => {
     const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
     if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }
-    else if (typeof msg === 'string' && msg.startsWith('SG_TRADE ')) { try { autoSignal(JSON.parse(msg.slice(9))); } catch {} }
     else if (typeof msg === 'string' && msg.startsWith('SG_FIT ')) { const v = msg.slice(7) === '1'; if (v !== fitPanels) { fitPanels = v; buildMenu(); } }
     else if (typeof msg === 'string' && msg.startsWith('SG_LAYOUTS ')) { try { layouts = JSON.parse(msg.slice(11)); buildMenu(); } catch {} }
   });
@@ -339,6 +396,7 @@ function create() {
     if (process.env.SG_SMOKE_FIT) { fitToScreen(); await new Promise(r => setTimeout(r, 800)); console.log('FIT', JSON.stringify(win.getBounds()), JSON.stringify(screen.getPrimaryDisplay().workArea), await win.webContents.executeJavaScript('JSON.stringify({fit:Layout.fit,docH:document.documentElement.scrollHeight,winH:innerHeight})')); await win.webContents.capturePage().then(i => fs.writeFileSync('/tmp/fit.png', i.toPNG())); fitToScreen(); await new Promise(r => setTimeout(r, 500)); console.log('UNFIT', JSON.stringify(win.getBounds())); }
     if (process.env.SG_SMOKE_KEYS) { openKeysWindow(); await new Promise(r => setTimeout(r, 2500)); fs.writeFileSync('/tmp/keys.png', (await keysWin.webContents.capturePage()).toPNG()); console.log('KEYS', await keysWin.webContents.executeJavaScript('document.getElementById("s-twelvedata").textContent+" | "+document.getElementById("d-twelvedata").value+"/"+document.getElementById("m-twelvedata").value')); }
     if (process.env.SG_SMOKE_ACCOUNT) { for (const [i, eq] of [100000, 100120.5, 100342.25].entries()) { win.webContents.send('sg:broker:account', { mode: 'paper', equity: eq, lastEquity: 100000, cash: 97500, buyingPower: 195000, positions: 2, t: Date.now() }); await new Promise(r => setTimeout(r, 700)); } await new Promise(r => setTimeout(r, 1500)); }
+    if (process.env.SG_SMOKE_VALUE) { openValueWindow(); await new Promise(r => setTimeout(r, 1500)); await valueWin.webContents.executeJavaScript('document.getElementById("scan").click()'); await new Promise(r => setTimeout(r, 4000)); fs.writeFileSync('/tmp/value.png', (await valueWin.webContents.capturePage()).toPNG()); console.log('VALUE', await valueWin.webContents.executeJavaScript('document.getElementById("msg").textContent+" | rows="+document.querySelectorAll("#rows tr").length+" | picks="+document.querySelectorAll("#rows tr.pick").length+" | errs="+JSON.stringify(window.__errs||[])')); }
     if (process.env.SG_SMOKE_BROKER) { openBrokerWindow(); await new Promise(r => setTimeout(r, 2500)); fs.writeFileSync('/tmp/broker.png', (await brokerWin.webContents.capturePage()).toPNG()); console.log('BROKER', await brokerWin.webContents.executeJavaScript('document.getElementById("msg").textContent+" | "+document.getElementById("mode").textContent+" | "+document.getElementById("sym-list").children.length')); }
     if (process.env.SG_SMOKE_FOCUS) { await page("[...document.querySelectorAll('.mdTab')][3].click()"); await new Promise(r => setTimeout(r, 3000)); console.log('FOCUS', await page('JSON.stringify({focus:SIM.focus,hist:document.querySelector(".hs-root select").value})')); }
     if (process.env.SG_SMOKE_WATCH) { await page("Watch.open();document.querySelector('.wl input').value='am';document.querySelector('.wl input').dispatchEvent(new Event('input'))"); await new Promise(r => setTimeout(r, 1200)); }

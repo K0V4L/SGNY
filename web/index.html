@@ -158,7 +158,10 @@ html.fit,html.fit body{overflow-y:hidden}
   let saved=null; try{saved=localStorage.getItem('sg-zrodlo')}catch(e){}
   const want=HASH[location.hash.slice(1)]||(SOURCES[saved]?saved:'auto');
   sel.innerHTML=Object.entries(SOURCES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join(''); sel.value=want;
-  sel.addEventListener('change',()=>{try{localStorage.setItem('sg-zrodlo',sel.value)}catch(e){}
+  // przejście na symulację czyści dane bieżącej sesji (przeładowanie strony) — najpierw potwierdzenie
+  const okSim=()=>window.sgConfirmSim?window.sgConfirmSim():confirm('Przejść na symulację?\n\nSygnały, transakcje papierowe i PnL z bieżącej sesji zostaną wyczyszczone. Układ okien, lista spółek i ustawienia zostają.');
+  sel.addEventListener('change',()=>{if(sel.value==='sim'&&want!=='sim'&&!okSim()){sel.value=want;return}
+    try{localStorage.setItem('sg-zrodlo',sel.value)}catch(e){}
     history.replaceState(null,'','#'+TOHASH[sel.value]); location.reload()});
   addEventListener('hashchange',()=>{const k=HASH[location.hash.slice(1)]; if(k&&k!==want)location.reload()});
   const label={live:'NOTOWANIA',reconnect:'PONOWNE ŁĄCZENIE…'};

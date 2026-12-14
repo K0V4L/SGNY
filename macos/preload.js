@@ -12,3 +12,5 @@ contextBridge.exposeInMainWorld('sgData', {
     return () => ipcRenderer.removeListener('sg:data:quotes', h);
   }
 });
+// natywne okienko potwierdzenia przed przejściem na symulację (główny proces, dialog.showMessageBoxSync)
+contextBridge.exposeInMainWorld('sgConfirmSim', () => ipcRenderer.sendSync('sg:confirm-sim'));

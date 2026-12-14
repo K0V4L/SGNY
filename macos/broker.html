@@ -24,6 +24,11 @@ td{padding:5px 6px;border-bottom:1px solid #161f30}td.r,th.r{text-align:right}td
 .empty{color:#6c7a93;padding:8px 6px}
 #msg{min-height:18px;margin-top:10px;font-size:12px;color:#aab6cc}#msg.err{color:#ff5d73}#msg.ok{color:#37e2a6}
 .setup{background:#111827;border:1px dashed #8f7bff;border-radius:9px;padding:12px 14px;margin-top:12px}.setup ol{margin:6px 0 10px;padding-left:20px}
+.auto{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;background:#111827;border:1px solid #1f2a3e;border-radius:9px;padding:9px 12px}
+.auto.on{border-color:#37e2a6;box-shadow:0 0 0 1px #37e2a633 inset}.auto b{font-size:13px}.auto .dim{flex:1}
+.sw{position:relative;width:40px;height:22px;border-radius:11px;background:#243047;border:0;padding:0;flex:none}.sw:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#d7e0ef;transition:left .15s}
+.sw.on{background:#37e2a6}.sw.on:after{left:21px}.sw:disabled{opacity:.4}
+.tag{font:600 10px ui-monospace,Menlo,monospace;color:#8f7bff;border:1px solid #8f7bff66;border-radius:4px;padding:0 4px;margin-left:4px}
 [hidden]{display:none!important}</style></head>
 <body>
 <div class="top"><h1>Konto Alpaca</h1><span id="mode" class="badge paper">PAPIEROWE</span><span id="acct" class="dim"></span>
@@ -38,6 +43,7 @@ td{padding:5px 6px;border-bottom:1px solid #161f30}td.r,th.r{text-align:right}td
 <div id="main" hidden>
 <div class="kpis"><div class="kpi"><span>Kapitał</span><b id="k-eq">—</b></div><div class="kpi"><span>Zmiana dziś</span><b id="k-day">—</b></div>
   <div class="kpi"><span>Gotówka</span><b id="k-cash">—</b></div><div class="kpi"><span>Siła nabywcza</span><b id="k-bp">—</b></div><div class="kpi"><span>Pozycje</span><b id="k-pos">—</b></div></div>
+<div class="auto" id="auto"><button class="sw" id="auto-sw" title="Automatyczne zlecenia z sygnałów"></button><b id="auto-t">Automat wyłączony</b><span class="dim" id="auto-d"></span></div>
 <h2>Nowe zlecenie</h2>
 <form id="f" autocomplete="off">
   <div><label for="sym">Spółka</label><input id="sym" list="sym-list" maxlength="10" spellcheck="false" placeholder="AAPL"><datalist id="sym-list"></datalist></div>
@@ -52,6 +58,7 @@ td{padding:5px 6px;border-bottom:1px solid #161f30}td.r,th.r{text-align:right}td
   <div class="est" id="est"></div>
 </form>
 <h2>Pozycje</h2><table><thead><tr><th>Spółka</th><th class="r">Ilość</th><th class="r">Śr. cena</th><th class="r">Cena</th><th class="r">Wartość</th><th class="r">Zysk/strata</th><th></th></tr></thead><tbody id="pos"></tbody></table>
+<div id="autolog-w" hidden><h2>Automat — ostatnie decyzje</h2><table><thead><tr><th>Czas</th><th>Spółka</th><th>Sygnał</th><th>Co zrobił</th></tr></thead><tbody id="autolog"></tbody></table></div>
 <h2>Zlecenia</h2><table><thead><tr><th>Czas</th><th>Spółka</th><th>Strona</th><th class="r">Ilość</th><th>Typ</th><th class="r">Wykonano</th><th>Status</th><th></th></tr></thead><tbody id="ord"></tbody></table>
 </div>
 <div id="msg"></div>

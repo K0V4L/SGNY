@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('broker', {
   cancel: id => ipcRenderer.invoke('sg:broker:cancel', id),
   close: sym => ipcRenderer.invoke('sg:broker:close', sym),
   keys: () => ipcRenderer.invoke('sg:broker:keys'),
+  auto: on => ipcRenderer.invoke('sg:broker:auto', on),
   mode: m => ipcRenderer.invoke('sg:broker:mode', m),
   onChanged: fn => ipcRenderer.on('sg:broker:changed', () => fn())
 });

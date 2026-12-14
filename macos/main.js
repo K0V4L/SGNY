@@ -5,6 +5,7 @@ const NAME = 'Signal Grid US';
 const updater = require('./updater');
 const feed = require('./feed');
 const alpaca = require('./broker/alpaca');
+const { createAuto, DEFAULTS: AUTO_DEFAULTS } = require('./broker/auto');
 const path = require('path'), fs = require('fs');
 
 const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['alpaca', 'Alpaca (IEX)'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
@@ -15,6 +16,7 @@ try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catc
 if (!SOURCES.some(s => s[0] === cfg.source)) cfg.source = 'auto';
 if (!POLL.includes(cfg.pollSec)) cfg.pollSec = 5;
 if (cfg.broker !== 'live') cfg.broker = 'paper'; // domyślnie zawsze konto papierowe
+cfg.auto = { ...AUTO_DEFAULTS, ...(cfg.auto || {}) };
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
 
 // klucze API (EODHD, Twelve Data, Stooq, Alpaca) — zaszyfrowane safeStorage w pęku kluczy, nigdy nie trafiają do strony
@@ -62,7 +64,8 @@ function setSource(id) { cfg.source = id; save(); load(); buildMenu(); }
 const HOOK = `(()=>{ if(window.__sgHook) return; window.__sgHook=1; let last=0;
   const wait=()=>{ if(!window.SIM||!SIM.on) return setTimeout(wait,500);
     SIM.on('signal',s=>{ const now=Date.now(); if(now-last<20000) return; last=now;
-      console.log('SG_SIGNAL '+JSON.stringify({side:s.side,sym:s.sym,price:s.price,conf:s.conf,reasons:s.reasons.map(r=>r.name)})); }); };
+      console.log('SG_SIGNAL '+JSON.stringify({side:s.side,sym:s.sym,price:s.price,conf:s.conf,reasons:s.reasons.map(r=>r.name)})); });
+    SIM.on('signal',s=>{ if(SIM.feed) console.log('SG_TRADE '+JSON.stringify({side:s.side,sym:s.sym,price:s.price,conf:s.conf})); }); };
   wait(); })()`;
 
 function notifySignal(s) {
@@ -106,6 +109,12 @@ function buildMenu() {
       { type: 'separator' },
       { label: 'Konto papierowe (wirtualne pieniądze)', type: 'radio', checked: cfg.broker === 'paper', click: () => setBroker('paper') },
       { label: 'Konto na żywo (prawdziwe pieniądze)…', type: 'radio', checked: cfg.broker === 'live', click: () => setBroker('live') },
+      { type: 'separator' },
+      { label: cfg.broker === 'paper' ? 'Automatyczne zlecenia z sygnałów' : 'Automatyczne zlecenia (tylko konto papierowe)', type: 'checkbox', enabled: cfg.broker === 'paper', checked: cfg.auto.on && cfg.broker === 'paper', accelerator: 'Shift+CmdOrCtrl+T', click: m => setAuto({ on: m.checked }) },
+      { label: 'Kwota jednego zakupu', submenu: [100, 250, 500, 1000, 2500].map(v => ({ label: '$' + v, type: 'radio', checked: cfg.auto.usd === v, click: () => setAuto({ usd: v }) })) },
+      { label: 'Maks. pozycja w jednej spółce', submenu: [500, 1000, 2000, 5000, 10000].map(v => ({ label: '$' + v, type: 'radio', checked: cfg.auto.maxPerSym === v, click: () => setAuto({ maxPerSym: v }) })) },
+      { label: 'Minimalna pewność sygnału', submenu: [0.6, 0.7, 0.8, 0.9].map(v => ({ label: Math.round(v * 100) + '%', type: 'radio', checked: cfg.auto.minConf === v, click: () => setAuto({ minConf: v }) })) },
+      { label: 'Maks. zleceń automatu dziennie', submenu: [5, 10, 20, 50].map(v => ({ label: String(v), type: 'radio', checked: cfg.auto.maxPerDay === v, click: () => setAuto({ maxPerDay: v }) })) },
       { type: 'separator' },
       { label: 'Klucze Alpaca: menu Dane → Klucze API (⌘K)', enabled: false }
     ] },
@@ -186,6 +195,31 @@ function setBroker(mode) {
   cfg.broker = mode; save(); buildMenu();
   if (brokerWin) { brokerWin.setTitle(brokerTitle()); brokerWin.webContents.send('sg:broker:changed'); }
 }
+// automat: sygnały z danych na żywo → zlecenia na koncie papierowym (broker/auto.js)
+const auto = createAuto({ settings: () => cfg.auto, mode: () => cfg.broker, keys: alpacaKeys, api: alpaca,
+  onEvent: e => {
+    if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title: e.action === 'error' ? `Automat: błąd ${e.sym}` : `Automat (papierowe): ${e.action === 'buy' ? 'KUP' : 'SPRZEDAJ'} ${e.sym}`,
+      body: e.action === 'error' ? e.why : e.action === 'buy' ? `Zakup za ${money(+e.order.notional || cfg.auto.usd)} · pewność ${Math.round(e.conf * 100)}%` : `Zamknięcie pozycji · pewność ${Math.round(e.conf * 100)}%`, silent: true });
+    n.on('click', openBrokerWindow); n.show();
+  } });
+function autoSignal(s) {
+  if (!cfg.auto.on || cfg.broker !== 'paper') return;
+  const last = feed.last; // tylko świeże notowania na żywo, nigdy symulacja
+  if (!last || !last.ok || Date.now() - last.t > 120000) return;
+  auto.handle(s).catch(() => {});
+}
+function setAuto(upd) {
+  if (upd.on && cfg.broker !== 'paper') upd.on = false;
+  if (upd.on && !cfg.auto.on) {
+    const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Włącz automat', 'Anuluj'], defaultId: 0, cancelId: 1, message: 'Włączyć automatyczne zlecenia z sygnałów?',
+      detail: `Tylko konto papierowe Alpaca (wirtualne pieniądze), tylko w trakcie sesji i tylko dla danych na żywo.\nKUP: zakup za $${cfg.auto.usd}, najwyżej $${cfg.auto.maxPerSym} w jednej spółce. SPRZEDAJ: zamknięcie pozycji.\nPewność od ${Math.round(cfg.auto.minConf * 100)}%, najwyżej ${cfg.auto.maxPerDay} zleceń dziennie. Ustawienia: menu Handel.` });
+    if (r !== 0) upd.on = false;
+  }
+  cfg.auto = { ...cfg.auto, ...upd }; save(); buildMenu();
+  if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
+}
 // tylko okno „Konto Alpaca” może wołać te funkcje
 const fromBroker = e => brokerWin && e.sender === brokerWin.webContents;
 const err = e => ({ ok: false, error: String(e && e.message || e).slice(0, 240) });
@@ -197,7 +231,7 @@ function confirmLive(message, detail) {
 }
 ipcMain.handle('sg:broker:state', e => brokerCall(e, async () => {
   const mode = cfg.broker, k = alpacaKeys(mode);
-  const base = { mode, hasKeys: { paper: !!alpacaKeys('paper'), live: !!alpacaKeys('live') } };
+  const base = { mode, hasKeys: { paper: !!alpacaKeys('paper'), live: !!alpacaKeys('live') }, auto: { ...cfg.auto, on: cfg.auto.on && mode === 'paper', today: auto.today, log: auto.log.slice(0, 20) } };
   if (!k) return { ...base, account: null };
   const [account, positions, orders, clock] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k), alpaca.orders(mode, k), alpaca.clock(mode, k).catch(() => null)]);
   return { ...base, account, positions, orders, clock };
@@ -218,12 +252,12 @@ ipcMain.handle('sg:broker:order', (e, f) => brokerCall(e, async () => {
 }));
 ipcMain.handle('sg:broker:cancel', (e, id) => brokerCall(e, async () => { await alpaca.cancel(cfg.broker, alpacaKeys(cfg.broker), id); return {}; }));
 ipcMain.handle('sg:broker:close', (e, sym) => brokerCall(e, async () => {
-  const r = dialog.showMessageBoxSync(brokerWin || win, { type: cfg.broker === 'live' ? 'warning' : 'question', buttons: ['Zamknij pozycję', 'Anuluj'], defaultId: 1, cancelId: 1,
-    message: `Zamknąć całą pozycję ${sym}${cfg.broker === 'live' ? ' na prawdziwym koncie' : ''}?`, detail: 'Alpaca złoży zlecenie rynkowe przeciwne do pozycji.' });
-  if (r !== 0) throw new Error('anulowano');
+  // konto papierowe: bez pytania; na żywo: potwierdzenie
+  if (!confirmLive(`Zamknąć całą pozycję ${sym} na prawdziwym koncie?`, 'Alpaca złoży zlecenie rynkowe przeciwne do pozycji.')) throw new Error('anulowano');
   return { order: await alpaca.close(cfg.broker, alpacaKeys(cfg.broker), sym) };
 }));
 ipcMain.handle('sg:broker:keys', e => { if (fromBroker(e)) openKeysWindow(); });
+ipcMain.handle('sg:broker:auto', (e, on) => { if (fromBroker(e)) setAuto({ on: !!on }); return cfg.auto.on; });
 ipcMain.handle('sg:broker:mode', (e, m) => { if (fromBroker(e)) setBroker(m === 'live' ? 'live' : 'paper'); return cfg.broker; });
 
 let tokenWin;
@@ -263,6 +297,7 @@ function create() {
   win.webContents.on('console-message', (...a) => {
     const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
     if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }
+    else if (typeof msg === 'string' && msg.startsWith('SG_TRADE ')) { try { autoSignal(JSON.parse(msg.slice(9))); } catch {} }
     else if (typeof msg === 'string' && msg.startsWith('SG_FIT ')) { const v = msg.slice(7) === '1'; if (v !== fitPanels) { fitPanels = v; buildMenu(); } }
     else if (typeof msg === 'string' && msg.startsWith('SG_LAYOUTS ')) { try { layouts = JSON.parse(msg.slice(11)); buildMenu(); } catch {} }
   });

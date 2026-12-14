@@ -209,5 +209,6 @@ OBSŁUGA OKIEN
   ⇧⌘R pobierz notowania teraz.
 • Menu Handel: ⌘T okno „Konto Alpaca” (kapitał, pozycje, zlecenia, nowe zlecenie) oraz wybór
   konta: papierowe (domyślne, wirtualne pieniądze) albo na żywo (każde zlecenie potwierdzasz).
-  Panele z sygnałami nie składają zleceń same — zlecenie w Alpaca zawsze składasz ręcznie.
+  ⇧⌘T automat (tylko konto papierowe): sygnał KUP kupuje za ustaloną kwotę, SPRZEDAJ zamyka pozycję;
+  działa tylko w sesji i tylko dla danych na żywo. Na koncie na żywo zlecenia składasz ręcznie.
 • Menu Sygnały: powiadomienia systemowe o sygnałach i ich minimalna pewność.

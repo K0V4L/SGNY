@@ -17,7 +17,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Intel (macos-15-intel): maszyny macOS arm64 bywają przeciążone (12.2026 dwa przebiegi anulowane po 15 min w kolejce).
+    # Paczki arm64 i x64 i tak buduje electron-packager na jednej maszynie.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 

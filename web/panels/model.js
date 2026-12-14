@@ -23,7 +23,7 @@
       tabsEl=document.createElement('div');
       tabsEl.style.cssText='position:absolute;left:8px;top:6px;display:flex;gap:3px;z-index:2;max-width:calc(100% - 300px);overflow-x:auto;scrollbar-width:none';
       const st=document.createElement('style');
-      st.textContent='.mdTab{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;border:1px solid #243047;background:#0b1019cc;color:#6c7a93;cursor:pointer}.mdTab.on{color:#07090f}.mdTab:hover{color:#d7e0ef}';
+      st.textContent='.mdTab{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;border:1px solid #243047;background:#0b1019cc;color:#6c7a93;cursor:pointer}.mdTab:hover{color:#d7e0ef}.mdTab.on,.mdTab.on:hover{background:#fb923c;border-color:#fb923c;color:#07090f}';
       body.appendChild(st);
       const pick=s=>{if(S.focus===s)S.setFocus(null);else{select(s);S.setFocus(s)}};
       for(const s of SYMS){const b=document.createElement('button');b.className='mdTab';b.textContent=s;
@@ -61,7 +61,7 @@
       const n=sim.assets.length, rh=(B-T)/n; rowsGeom=[];
       sim.assets.forEach((a,i)=>{
         const y=T+rh*(i+0.5), e=a.val, sel=a.sym===sym; rowsGeom.push({sym:a.sym,y0:T+rh*i,y1:T+rh*(i+1)});
-        if(sel){ctx.fillStyle='rgba(255,255,255,0.04)';ctx.fillRect(0,T+rh*i,R+(wide?90:66),rh)}
+        if(sel){ctx.fillStyle='rgba(251,146,60,0.16)';ctx.fillRect(0,T+rh*i,R+(wide?90:66),rh);ctx.fillStyle='#fb923c';ctx.fillRect(0,T+rh*i,3,rh)}
         ctx.textAlign='left';ctx.fillStyle=a.color;ctx.font=`${sel?700:600} 11px ui-monospace,monospace`;ctx.fillText(a.sym,6,y);
         if(!e||e.none||!(e.fair>0)){ctx.fillStyle=C.dim;ctx.font='10px ui-monospace,monospace';ctx.fillText(e?e.status:'—',L+6,y);return}
         const r=a.price/e.fair; pos[a.sym]=pos[a.sym]==null?r:pos[a.sym]+(r-pos[a.sym])*Math.min(1,dt*6);

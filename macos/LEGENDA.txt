@@ -13,8 +13,29 @@ za darmo podaje tylko transakcje z giełdy IEX).
 ------------------------------------------------------------
 JAK POWSTAJE SYGNAŁ (wspólne dla wszystkich okien)
 ------------------------------------------------------------
-Dla każdej śledzonej spółki aplikacja liczy 8 wskaźników z serii notowań. Każdy ma wartość
-od -1 (silnie „sprzedaj”) do +1 (silnie „kup”):
+STRATEGIA (dane na żywo): powrót do średniej na świecach 1-minutowych, tylko pozycje długie.
+Świece minutowe aplikacja składa z notowań sesji regularnej; na starcie dostaje ostatnie
+świece z Yahoo, więc sygnały mogą pojawić się od razu (potrzeba 120 minut historii).
+
+  KUP         cena zamknięcia minuty jest mocno poniżej średniej z 120 minut:
+              Z = (cena − średnia 120 min) / odchylenie 120 min < −2,5
+              (i do końca sesji zostało ponad 5 minut).
+  SPRZEDAJ    zamknięcie pozycji, pierwsze z:
+              • stop-loss: −1% od ceny wejścia (sprawdzany przy każdym notowaniu),
+              • take-profit: +2% od ceny wejścia (przy każdym notowaniu),
+              • powrót ceny do średniej z 60 minut (na zamknięciu minuty),
+              • limit czasu: 120 minut w pozycji,
+              • 5 minut przed końcem sesji (bez trzymania pozycji na noc).
+  PEWNOŚĆ     KUP: 70% przy Z = −2,5, rośnie do 99% przy Z = −4. SPRZEDAJ: zawsze 99%.
+
+Backtest (12.2026, 19 sesji, 12 spółek, koszt 0,02% na stronę): ok. 300 transakcji,
+trafność ok. 60%, wynik bliski zera (bez kosztów ok. +0,02% na transakcję). To strategia
+z kontrolą ryzyka, nie udowodnione źródło zysku. Skrypt: backtest/backtest.js.
+
+8 wskaźników poniżej zostaje jako PODGLĄD w panelach (wykresy, sieć, tabela). Na żywo nie
+decydują o sygnałach; SCORE w panelach pokazuje odchylenie od średniej 120 min
+(+1 = mocno poniżej średniej, czyli blisko KUP). W SYMULACJI sygnały nadal powstają
+z demonstracyjnego score 8 wskaźników (próg 0,38, pewność = |score| × 1,4).
 
   Wskaźnik      Waga   Co mierzy
   RSI           12%    wykupienie/wyprzedanie (wysoki RSI → w stronę sprzedaży)
@@ -26,16 +47,8 @@ od -1 (silnie „sprzedaj”) do +1 (silnie „kup”):
   Przepływ       8%    obrót przy wzrostach kontra obrót przy spadkach (reguła ticku)
   Trend          4%    zmiana ceny z ostatnich ~120 notowań
 
-SCORE = ważona suma wskaźników, przycięta do zakresu -1…+1.
-SYGNAŁ powstaje, gdy |score| przekroczy próg 0,38:
-  score > +0,38 → KUP, score < -0,38 → SPRZEDAJ.
-PEWNOŚĆ = |score| × 1,4 (najwyżej 99%).
-Po sygnale ta sama spółka ma przerwę (45 s przy danych na żywo, 6 s w symulacji).
-Przy danych na żywo sygnał powstaje tylko przy NOWYM notowaniu — gdy cena stoi
-(np. poza sesją), sygnałów nie ma.
-
-Transakcja papierowa: wielkość = 8% kapitału × pewność. Sygnał w przeciwną stronę
-najpierw zamyka otwartą pozycję (to jest „zamknięcie” liczone w statystykach).
+Transakcja papierowa: wielkość = 8% kapitału × pewność. Na żywo SPRZEDAJ tylko zamyka pozycję;
+w symulacji sygnał w przeciwną stronę zamyka pozycję i otwiera przeciwną.
 
 
 ------------------------------------------------------------
@@ -209,6 +222,8 @@ OBSŁUGA OKIEN
   ⇧⌘R pobierz notowania teraz.
 • Menu Handel: ⌘T okno „Konto Alpaca” (kapitał, pozycje, zlecenia, nowe zlecenie) oraz wybór
   konta: papierowe (domyślne, wirtualne pieniądze) albo na żywo (każde zlecenie potwierdzasz).
-  ⇧⌘T automat (tylko konto papierowe): sygnał KUP kupuje za ustaloną kwotę, SPRZEDAJ zamyka pozycję;
-  działa tylko w sesji i tylko dla danych na żywo. Na koncie na żywo zlecenia składasz ręcznie.
+  ⇧⌘T automat (tylko konto papierowe): sygnał KUP kupuje za ustaloną kwotę, SPRZEDAJ zamyka pozycję
+  (zamknięcie przechodzi zawsze, także przy limicie dziennym); działa tylko w sesji i tylko dla danych
+  na żywo. Po ponownym uruchomieniu aplikacji strategia nie pamięta otwartych pozycji — sprawdź je
+  w oknie Konto Alpaca. Na koncie na żywo zlecenia składasz ręcznie.
 • Menu Sygnały: powiadomienia systemowe o sygnałach i ich minimalna pewność.

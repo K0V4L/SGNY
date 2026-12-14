@@ -119,29 +119,36 @@ const SIM = (()=>{
       }
       // sygnały
       // na żywo sygnał może powstać tylko przy świeżym notowaniu (a.fresh) — stojąca cena nie generuje sygnałów
-      const cool=(!S.feed||a.fresh)&&(!a.lastSignal||S.t-a.lastSignal.t>S.cooldown);
-      if(cool && Math.abs(a.score)>S.threshold){
-        const side=a.score>0?'BUY':'SELL';
-        const reasons=INDICATORS.map(n=>({name:n,value:a.ind[n]*WEIGHTS[n]})).sort((x,y)=>Math.abs(y.value)-Math.abs(x.value)).slice(0,3);
-        const sig={id:++sid,sym:a.sym,side,score:a.score,price:a.price,fair:a.fair,t:S.t,time:new Date(Date.now()+S._off),reasons,conf:clamp(Math.abs(a.score)*1.4,0,0.99)};
+      // na żywo sygnały daje strategia (web/strategy.js: powrót do średniej, stop-loss, take-profit); w symulacji — demonstracyjny score z 8 wskaźników
+      const ss=S.feed?a.stratSig:null;
+      const cool=!S.feed&&(!a.lastSignal||S.t-a.lastSignal.t>S.cooldown);
+      if(ss || (cool && Math.abs(a.score)>S.threshold)){
+        const side=ss?ss.side:a.score>0?'BUY':'SELL';
+        const reasons=ss?(ss.side==='BUY'?[{name:'Z-score 120 min',value:ss.z}]:[{name:ss.why,value:(ss.ret||0)*100}])
+          :INDICATORS.map(n=>({name:n,value:a.ind[n]*WEIGHTS[n]})).sort((x,y)=>Math.abs(y.value)-Math.abs(x.value)).slice(0,3);
+        const sig={id:++sid,sym:a.sym,side,score:a.score,price:a.price,fair:a.fair,t:S.t,time:new Date(Date.now()+S._off),reasons,conf:ss?STRAT.conf(ss):clamp(Math.abs(a.score)*1.4,0,0.99),why:ss?ss.why:''};
         a.lastSignal=sig; S.signals.unshift(sig); if(S.signals.length>200)S.signals.pop();
         S.stats.signals++; S.stats[side==='BUY'?'buy':'sell']++;
         S.emit('signal',sig);
-        // egzekucja
-        const notional=S.equity*0.08*sig.conf, qty=notional/a.price*(side==='BUY'?1:-1);
-        let closedPnl=null;
-        if(a.pos!==0 && Math.sign(a.pos)!==Math.sign(qty)){
+        // egzekucja (papierowa). Na żywo tylko pozycje długie: SPRZEDAJ zamyka pozycję i niczego nie otwiera
+        const longOnly=!!S.feed;
+        const notional=longOnly&&side==='SELL'?0:S.equity*0.08*sig.conf, qty=notional/a.price*(side==='BUY'?1:-1);
+        let closedPnl=null, closedQty=0;
+        if(a.pos!==0 && (longOnly?side==='SELL':Math.sign(a.pos)!==Math.sign(qty))){
           closedPnl=(a.price-a.avgPx)*a.pos; S.realized+=closedPnl; S.pnlHist.push(closedPnl); if(S.pnlHist.length>400)S.pnlHist.shift();
           S.stats.closed++; closedPnl>0?S.stats.wins++:S.stats.losses++; S.stats.holdSum+=S.t-a.entryT;
-          S.cash+=a.pos*a.price; a.pos=0;
+          S.cash+=a.pos*a.price; closedQty=Math.abs(a.pos); a.pos=0;
         }
-        const fillPx=S.feed&&a.book.asks.length?(side==='BUY'?a.book.asks[0][0]:a.book.bids[0][0]):a.price*(1+(side==='BUY'?1:-1)*a.vol*0.15);
-        if(a.pos===0){a.avgPx=fillPx;a.entryT=S.t}else{a.avgPx=(a.avgPx*a.pos+fillPx*qty)/(a.pos+qty)}
-        a.pos+=qty; S.cash-=qty*fillPx;
-        const tr={id:++tid,sym:a.sym,side,qty:Math.abs(qty),price:fillPx,notional:Math.abs(qty*fillPx),t:S.t,time:new Date(Date.now()+S._off),signalId:sig.id,closedPnl,status:closedPnl!=null?'ZAMKNIĘTA':'OTWARTA'};
-        S.trades.unshift(tr); if(S.trades.length>200)S.trades.pop(); S.stats.trades++;
-        S.fills.push({sym:a.sym,side,t:S.t}); if(S.fills.length>600)S.fills.shift();
-        S.emit('trade',tr);
+        if(qty!==0||closedPnl!=null){
+          const fillPx=S.feed&&a.book.asks.length?(side==='BUY'?a.book.asks[0][0]:a.book.bids[0][0]):a.price*(1+(side==='BUY'?1:-1)*a.vol*0.15);
+          if(qty!==0){ if(a.pos===0){a.avgPx=fillPx;a.entryT=S.t}else{a.avgPx=(a.avgPx*a.pos+fillPx*qty)/(a.pos+qty)}
+            a.pos+=qty; S.cash-=qty*fillPx; }
+          const q=Math.abs(qty)||closedQty;
+          const tr={id:++tid,sym:a.sym,side,qty:q,price:fillPx,notional:q*fillPx,t:S.t,time:new Date(Date.now()+S._off),signalId:sig.id,closedPnl,status:closedPnl!=null?'ZAMKNIĘTA':'OTWARTA'};
+          S.trades.unshift(tr); if(S.trades.length>200)S.trades.pop(); S.stats.trades++;
+          S.fills.push({sym:a.sym,side,t:S.t}); if(S.fills.length>600)S.fills.shift();
+          S.emit('trade',tr);
+        }
       }
       a.upnl=(a.price-a.avgPx)*a.pos;
       mtm+=a.pos*a.price;

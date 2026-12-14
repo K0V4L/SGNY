@@ -57,3 +57,10 @@ test('błąd Alpaki trafia do dziennika automatu', async () => {
     api: { buildOrder: alpaca.buildOrder, clock: async () => ({ open: true }), positions: async () => [], orders: async () => [], place: async () => { throw new Error('Alpaca: zlecenie odrzucone'); } } });
   const r = await bad.handle(BUY); assert.equal(r.action, 'error'); assert.match(bad.log[0].why, /odrzucone/);
 });
+
+test('zamknięcie pozycji przechodzi mimo przerwy, limitu dziennego i progu pewności', async () => {
+  const s = setup({ settings: { maxPerDay: 1 }, positions: [{ sym: 'AAPL', side: 'long', qty: 2, value: 500 }] });
+  await s.a.handle({ ...BUY, sym: 'MSFT' });                       // zużywa dzienny limit
+  assert.equal((await s.a.handle({ ...SELL, conf: 0.5 })).action, 'close');
+  assert.equal((await s.a.handle({ ...BUY, sym: 'NVDA' })).action, 'skip');
+});

@@ -12,10 +12,21 @@
 
 function makeRemoteFeed(id,label){
   const st={}; for(const k of SYMBOLS)st[k]={px:0,time:0,fresh:false,q:[],v:1e-6,dv:0,fq:0,e12:0,e26:0,sig:0,fb:0,fs:0,volS:0,volL:0,vol:-1,
-    bid:0,ask:0,bidSize:0,askSize:0,lastSide:1,chg:null,name:'',ext:false,state:''};
+    bid:0,ask:0,bidSize:0,askSize:0,lastSide:1,chg:null,name:'',ext:false,state:'',
+    strat:STRAT.create(),mk:-1,mc:0,fillNext:false,sigQ:[]};
   const L={id,label,status:'off',onstatus:null,market:'',every:5000,lastOk:0,error:'',fresh:true,budget:null,note:''};
   const set=s=>{if(L.status!==s){L.status=s;L.onstatus&&L.onstatus(s)}};
   const th=Math.tanh;
+  // strategia (web/strategy.js) na świecach 1-min budowanych z notowań sesji regularnej
+  function minLeft(t){const c=MARKET.calc(t);return c.close?(c.close-t)/60000:0}
+  function strat(sym,s,price,t){
+    const key=Math.floor(t/60000), out=[];
+    if(s.mk>=0&&key!==s.mk){const x=STRAT.onBar(s.strat,s.mk*60000,s.mc,minLeft((s.mk+1)*60000)); if(x){out.push(x); if(x.side==='BUY')s.fillNext=true}}
+    else if(s.fillNext){STRAT.filled(s.strat,price);s.fillNext=false} // cena wejścia = pierwsze notowanie po sygnale
+    s.mk=key; s.mc=price;
+    const q=STRAT.onQuote(s.strat,price,t); if(q)out.push(q);
+    for(const x of out)s.sigQ.push(x);
+  }
   function onRound(r){
     if(!r||(r.provider&&r.provider!==id))return; // runda innego dostawcy (np. po przełączeniu w trybie auto)
     if(r.every)L.every=r.every; if(r.budget)L.budget=r.budget; if(r.note!==undefined)L.note=r.note;
@@ -30,6 +41,7 @@ function makeRemoteFeed(id,label){
         if(s.px){const side=q.price>s.px?1:q.price<s.px?-1:s.lastSide; s.lastSide=side; const usd=dv*q.price; if(side>0)s.fb=0.8*s.fb+0.2*usd;else s.fs=0.8*s.fs+0.2*usd;
           s.volS=0.7*s.volS+0.3*dv*q.price; s.volL=0.97*s.volL+0.03*dv*q.price}
         s.px=q.price; s.time=t; s.fresh=true;
+        if(!s.ext&&(!s.state||s.state==='REGULAR')&&MARKET.calc(t||Date.now()).state==='REGULAR')strat(q.sym,s,q.price,t||Date.now());
       }
       if(q.volume>=0)s.vol=q.volume;
     }
@@ -52,7 +64,8 @@ function makeRemoteFeed(id,label){
     const flow=s.fb+s.fs?(s.fb-s.fs)/(s.fb+s.fs):0;
     const T={RSI:th((50-rsi)/25),MACD:macd,Momentum:mom,'Z-score':z,Wolumen:vol,'Imbalans OB':obi,'Przepływ':flow,Trend:trend};
     for(const k of INDICATORS)a.ind[k]+=((T[k]||0)-a.ind[k])*0.5;
-    a.score=clamp(INDICATORS.reduce((t,k)=>t+a.ind[k]*WEIGHTS[k],0)*1.9,-1,1);
+    // 8 wskaźników zostaje jako podgląd w panelach; o sygnałach decyduje strategia (web/strategy.js)
+    a.score=STRAT.score(s.strat);
     a.regime=a.ind.Trend>0.3?'trend↑':a.ind.Trend<-0.3?'trend↓':'range';
   }
   // przybliżona księga: Yahoo podaje tylko najlepszy bid/ask i ich wielkości, głębsze poziomy są modelem
@@ -85,6 +98,7 @@ function makeRemoteFeed(id,label){
       for(let i=0;i<H;i++){const p=val(i);a.hist[i]=p;fair+=(p-fair)*0.006;a.fairHist[i]=fair;a.volHist[i]=0.3}
       // ostatni punkt historii = bieżące notowanie (także po sesji)
       a.hist[H-1]=p0; a.price=p0; a.fair=fair;
+      if(cs){const cur=Math.floor(Date.now()/60000)*60000; STRAT.seed(s.strat,cs.filter(c=>c.t<cur).map(c=>c.c)); s.mk=-1}
       if(closes){const sc=L.every/60000; s.q=closes.slice(-120);
         for(let i=1;i<s.q.length;i++){const r=Math.log(s.q[i]/s.q[i-1])||0; s.v=0.94*s.v+0.06*r*r*sc}
         s.e12=s.e26=s.fq=s.q[0]; for(const c of s.q){s.e12+=(c-s.e12)*2/13;s.e26+=(c-s.e26)*2/27;s.fq+=(c-s.fq)*0.04}
@@ -98,6 +112,7 @@ function makeRemoteFeed(id,label){
     const s=st[a.sym]; if(!s.px)return false;
     const prev=a.price, p=s.px; a.price=p; a.fresh=false;
     if(s.fresh){s.fresh=false;a.fresh=true;indicators(a,s); a.chg=s.chg; a.name=s.name; a.ext=s.ext}
+    a.stratSig=s.sigQ.length?s.sigQ.shift():null; // najwyżej jeden sygnał strategii na tick (200 ms)
     a.fair+=((s.fq||p)-a.fair)*0.05;
     a.hist.push(p);a.hist.shift(); a.fairHist.push(a.fair);a.fairHist.shift();
     const v=clamp(s.volL?s.volS/s.volL*0.5:0.3,0,3); a.volHist.push(v);a.volHist.shift();

@@ -54,7 +54,7 @@ function render(s) {
     const sc = cell(tr, o.sym); if (o.auto) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'AUTO'; t.title = 'złożone przez automat'; sc.appendChild(t); }
     cell(tr, o.side === 'buy' ? 'kupno' : 'sprzedaż', o.side === 'buy' ? 'up' : 'dn');
     cell(tr, o.qty !== null ? qtyTxt(o.qty) : money(o.notional), 'r');
-    cell(tr, (o.type === 'limit' ? 'limit ' + money(o.limit) : o.type === 'market' ? 'rynkowe' : o.type) + ' · ' + o.tif.toUpperCase());
+    cell(tr, (o.type === 'limit' ? 'limit ' + money(o.limit) : o.type === 'market' ? 'rynkowe' : o.type === 'stop' ? 'stop ' + money(o.stop) : o.type) + (o.cls === 'bracket' ? ' + SL/TP' : '') + ' · ' + o.tif.toUpperCase());
     cell(tr, o.filled ? `${qtyTxt(o.filled)} @ ${money(o.avgFill)}` : '—', 'r');
     cell(tr, STATUS[o.status] || o.status);
     const td = cell(tr, '');
@@ -73,7 +73,7 @@ function renderAuto(a) {
     const tr = tb.insertRow();
     cell(tr, new Date(e.t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })); cell(tr, e.sym);
     cell(tr, (e.side === 'BUY' ? 'KUP' : 'SPRZEDAJ') + (e.conf ? ' ' + Math.round(e.conf * 100) + '%' : ''), e.side === 'BUY' ? 'up' : 'dn');
-    cell(tr, e.action === 'buy' ? `zakup za ${money(+e.order.notional)}` : e.action === 'close' ? 'zamknięcie pozycji' : 'błąd: ' + e.why, e.action === 'error' ? 'dn' : '');
+    cell(tr, e.action === 'buy' ? (e.order.qty ? `zakup ${qtyTxt(e.order.qty)} szt. + SL/TP` : `zakup za ${money(+e.order.notional)}`) : e.action === 'close' ? 'zamknięcie pozycji' : 'błąd: ' + e.why, e.action === 'error' ? 'dn' : '');
   }
 }
 async function refresh(quiet) {

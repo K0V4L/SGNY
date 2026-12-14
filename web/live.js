@@ -77,9 +77,20 @@ function makeRemoteFeed(id,label){
       bids.push([b0-i*tick*2,Math.max(0.05,base*(1+imb*0.6))]); asks.push([a0+i*tick*2,Math.max(0.05,base*(1-imb*0.6))])}
     a.book={bids,asks,tick};
   }
+  // automat na koncie papierowym: strategia pamięta pozycje z Alpaki (np. po ponownym uruchomieniu aplikacji),
+  // a pozycję zamkniętą w Alpace przez stop-loss / take-profit przestaje uważać za otwartą
+  L.syncPositions=(list,now=Date.now())=>{
+    const by={}; for(const p of list||[])if(p&&p.side==='long'&&p.qty>0&&p.avg>0)by[p.sym]=p;
+    for(const k in st){const s=st[k],sp=s.strat;
+      if(by[k]&&!sp.pos){sp.pos={e:by[k].avg,t:now};s.fillNext=false}
+      else if(!by[k]&&sp.pos&&!s.fillNext&&now-sp.pos.t>180000)sp.pos=null;
+    }
+  };
+  let acctHooked=false;
   L.start=async(timeout=8000)=>{
     if(!window.sgData)return false;
     window.sgData.onQuotes(onRound);
+    if(!acctHooked&&window.sgData.onAccount){acctHooked=true; window.sgData.onAccount(a=>{if(a&&a.auto&&Array.isArray(a.list)&&L.status==='live')L.syncPositions(a.list)})}
     let r=null; try{r=await Promise.race([window.sgData.start(SYMBOLS,id),new Promise(res=>setTimeout(()=>res(null),timeout))])}catch(e){r={ok:false,error:e.message}}
     if(r)onRound(r);
     const ok=SYMBOLS.some(k=>st[k].px>0);

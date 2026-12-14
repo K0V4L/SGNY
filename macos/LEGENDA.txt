@@ -227,8 +227,10 @@ OBSŁUGA OKIEN
   ⇧⌘R pobierz notowania teraz.
 • Menu Handel: ⌘T okno „Konto Alpaca” (kapitał, pozycje, zlecenia, nowe zlecenie) oraz wybór
   konta: papierowe (domyślne, wirtualne pieniądze) albo na żywo (każde zlecenie potwierdzasz).
-  ⇧⌘T automat (tylko konto papierowe): sygnał KUP kupuje za ustaloną kwotę, SPRZEDAJ zamyka pozycję
-  (zamknięcie przechodzi zawsze, także przy limicie dziennym); działa tylko w sesji i tylko dla danych
-  na żywo. Po ponownym uruchomieniu aplikacji strategia nie pamięta otwartych pozycji — sprawdź je
-  w oknie Konto Alpaca. Na koncie na żywo zlecenia składasz ręcznie.
+  ⇧⌘T automat (tylko konto papierowe): sygnał KUP kupuje całe akcje za ok. ustaloną kwotę i od razu
+  składa w Alpace stop-loss (−1%) i take-profit (+2%) — pilnuje ich Alpaca, także gdy aplikacja jest
+  wyłączona. SPRZEDAJ anuluje SL/TP i zamyka pozycję (zamknięcie przechodzi zawsze). Działa tylko w sesji
+  i tylko dla danych na żywo. Po uruchomieniu aplikacja odczytuje otwarte pozycje z Alpaki, więc strategia
+  o nich pamięta. W oknie konta zlecenia z SL/TP mają dopisek „+ SL/TP”. Na koncie na żywo zlecenia
+  składasz ręcznie.
 • Menu Sygnały: powiadomienia systemowe o sygnałach i ich minimalna pewność.

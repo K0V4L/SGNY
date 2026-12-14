@@ -214,7 +214,7 @@ const auto = createAuto({ settings: () => cfg.auto, mode: () => cfg.broker, keys
     if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
     if (!Notification.isSupported()) return;
     const n = new Notification({ title: e.action === 'error' ? `Automat: błąd ${e.sym}` : `Automat (papierowe): ${e.action === 'buy' ? 'KUP' : 'SPRZEDAJ'} ${e.sym}`,
-      body: e.action === 'error' ? e.why : e.action === 'buy' ? `Zakup za ${money(+e.order.notional || cfg.auto.usd)} · pewność ${Math.round(e.conf * 100)}%` : `Zamknięcie pozycji · pewność ${Math.round(e.conf * 100)}%`, silent: true });
+      body: e.action === 'error' ? e.why : e.action === 'buy' ? `Zakup ${e.order.qty} szt. ze stop-lossem i take-profitem w Alpace · pewność ${Math.round(e.conf * 100)}%` : `Zamknięcie pozycji · pewność ${Math.round(e.conf * 100)}%`, silent: true });
     n.on('click', openBrokerWindow); n.show();
   } });
 function autoSignal(s) {
@@ -230,7 +230,7 @@ function setAuto(upd) {
       detail: `Tylko konto papierowe Alpaca (wirtualne pieniądze), tylko w trakcie sesji i tylko dla danych na żywo.\nKUP (cena mocno poniżej średniej z 2 h): zakup za $${cfg.auto.usd}, najwyżej $${cfg.auto.maxPerSym} w jednej spółce.\nSPRZEDAJ: zamknięcie pozycji — stop-loss −1%, take-profit +2%, powrót do średniej, po 2 h albo 5 min przed końcem sesji.\nPewność od ${Math.round(cfg.auto.minConf * 100)}%, najwyżej ${cfg.auto.maxPerDay} zakupów dziennie. Ustawienia: menu Handel.` });
     if (r !== 0) upd.on = false;
   }
-  cfg.auto = { ...cfg.auto, ...upd }; save(); buildMenu();
+  cfg.auto = { ...cfg.auto, ...upd }; save(); buildMenu(); pushAccount();
   if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
 }
 // tylko okno „Konto Alpaca” może wołać te funkcje
@@ -278,7 +278,7 @@ async function pushAccount() {
   const send = x => { if (win && !win.isDestroyed()) win.webContents.send('sg:broker:account', x); };
   if (!k) return send(null);
   acctBusy = true;
-  try { const [a, p] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k)]); send({ mode, ...a, positions: p.length, t: Date.now() }); }
+  try { const [a, p] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k)]); send({ mode, ...a, positions: p.length, list: p.map(x => ({ sym: x.sym, qty: x.qty, avg: x.avg, side: x.side })), auto: !!cfg.auto.on && mode === 'paper', t: Date.now() }); }
   catch (e) { send({ mode, error: String(e && e.message || e).slice(0, 160), t: Date.now() }); }
   finally { acctBusy = false; }
 }

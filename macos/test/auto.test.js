@@ -12,7 +12,7 @@ function setup({ settings = {}, mode = 'paper', positions = [], orders = [], ope
     clock: async () => ({ open }),
     positions: async () => positions,
     orders: async () => orders,
-    place: async (m, k, o) => { calls.push(['place', m, o]); return { id: 'o1', status: 'accepted', notional: +o.notional, qty: null }; },
+    place: async (m, k, o) => { calls.push(['place', m, o]); return { id: 'o1', status: 'accepted', notional: null, qty: +o.qty, cls: o.order_class }; },
     close: async (m, k, sym) => { calls.push(['close', m, sym]); return { id: 'o2', status: 'accepted' }; }
   };
   const a = createAuto({ settings: () => ({ ...DEFAULTS, on: true, ...settings }), mode: () => mode, keys: () => keys, api, now: () => t });
@@ -21,12 +21,21 @@ function setup({ settings = {}, mode = 'paper', positions = [], orders = [], ope
 const BUY = { sym: 'AAPL', side: 'BUY', conf: 0.8, price: 250 };
 const SELL = { sym: 'AAPL', side: 'SELL', conf: 0.8, price: 250 };
 
-test('KUP: zlecenie kwotowe na koncie papierowym, oznaczone jako automat', async () => {
+test('KUP: bracket na koncie papierowym — całe akcje, stop-loss −1% i take-profit +2% w Alpace', async () => {
   const { a, calls } = setup();
   const r = await a.handle(BUY);
   assert.equal(r.action, 'buy'); assert.equal(calls[0][1], 'paper');
-  assert.equal(calls[0][2].notional, '500.00'); assert.equal(calls[0][2].type, 'market'); assert.match(calls[0][2].client_order_id, /^sg-auto-/);
-  assert.equal(a.log.length, 1);
+  const o = calls[0][2];
+  assert.equal(o.qty, '2'); assert.equal(o.notional, undefined);                     // $500 / $250 = 2 sztuki
+  assert.equal(o.type, 'market'); assert.equal(o.time_in_force, 'gtc'); assert.equal(o.order_class, 'bracket');
+  assert.deepEqual(o.stop_loss, { stop_price: '247.50' }); assert.deepEqual(o.take_profit, { limit_price: '255.00' });
+  assert.match(o.client_order_id, /^sg-auto-/);
+  assert.equal(a.log.length, 1); assert.equal(a.log[0].order.cls, 'bracket');
+});
+
+test('KUP: droga akcja — jedna sztuka w limicie spółki, ponad limit pomija', async () => {
+  let s = setup(); await s.a.handle({ ...BUY, price: 900 }); assert.equal(s.calls[0][2].qty, '1');
+  s = setup(); assert.match((await s.a.handle({ ...BUY, price: 2500 })).why, /przekracza limit/); assert.equal(s.calls.length, 0);
 });
 
 test('nigdy na koncie na żywo, nigdy gdy wyłączony', async () => {
@@ -41,7 +50,7 @@ test('progi i limity: pewność, rynek zamknięty, przerwa, dzienny limit, limit
   s.tick(6 * 60000); assert.equal((await s.a.handle(BUY)).action, 'buy');
   s = setup({ settings: { maxPerDay: 1 } }); await s.a.handle(BUY); s.tick(10 * 60000); assert.match((await s.a.handle({ ...BUY, sym: 'MSFT' })).why, /dzienny limit/);
   s = setup({ positions: [{ sym: 'AAPL', side: 'long', qty: 7, value: 1800 }] });
-  await s.a.handle(BUY); assert.equal(s.calls[0][2].notional, '200.00');           // dokupuje tylko do limitu $2000
+  await s.a.handle({ ...BUY, price: 50 }); assert.equal(s.calls[0][2].qty, '4');   // dokupuje tylko do limitu $2000: $200 / $50
   s = setup({ positions: [{ sym: 'AAPL', side: 'long', qty: 8, value: 2000 }] }); assert.match((await s.a.handle(BUY)).why, /limit/);
   s = setup({ orders: [{ sym: 'AAPL', status: 'new' }] }); assert.match((await s.a.handle(BUY)).why, /czeka już zlecenie/);
 });
@@ -50,6 +59,9 @@ test('SPRZEDAJ: zamyka długą pozycję, bez pozycji nic nie robi (brak krótkie
   let s = setup({ positions: [{ sym: 'AAPL', side: 'long', qty: 2, value: 500 }] });
   assert.equal((await s.a.handle(SELL)).action, 'close'); assert.deepEqual(s.calls[0], ['close', 'paper', 'AAPL']);
   s = setup(); assert.match((await s.a.handle(SELL)).why, /brak pozycji/); assert.equal(s.calls.length, 0);
+  // otwarte SL/TP nie blokują sprzedaży (close() je anuluje)
+  s = setup({ positions: [{ sym: 'AAPL', side: 'long', qty: 2, value: 500 }], orders: [{ sym: 'AAPL', status: 'held' }, { sym: 'AAPL', status: 'new' }] });
+  assert.equal((await s.a.handle(SELL)).action, 'close');
 });
 
 test('błąd Alpaki trafia do dziennika automatu', async () => {

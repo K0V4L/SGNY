@@ -1,11 +1,12 @@
-/* Panel: Sygnały i transakcje na żywo — lista HTML z animowanymi wejściami */
+/* Panel: Sygnały i transakcje na żywo — lista HTML z animowanymi wejściami, przewijana w górę i w dół */
 {
-  const MAX = 9;
+  const MAX = 200;   // tyle, ile trzyma historia sygnałów (core.js); starsze przewija się kółkiem/gładzikiem
   const css = `
 .fd-root{position:absolute;inset:0;display:flex;flex-direction:column;container-type:inline-size;font:11px/1.35 var(--mono,monospace);color:var(--ink,#d7e0ef)}
 .fd-head,.fd-row{display:grid;grid-template-columns:82px 60px 82px 70px minmax(0,1fr) 158px 56px;grid-template-areas:"side sym px conf why tr tm";gap:0 10px;align-items:center;padding:0 12px}
 .fd-head{flex:none;height:24px;color:var(--dim,#6c7a93);font-size:10px;letter-spacing:.04em;border-bottom:1px solid var(--line,#1c2537);text-transform:uppercase}
-.fd-list{flex:1;position:relative;overflow:hidden}
+.fd-list{flex:1;min-height:0;position:relative;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#2a3550 transparent}
+.fd-list::-webkit-scrollbar{width:6px}.fd-list::-webkit-scrollbar-thumb{background:#2a3550;border-radius:3px}.fd-list::-webkit-scrollbar-thumb:hover{background:#3a4870}.fd-list::-webkit-scrollbar-track{background:transparent}
 .fd-row{position:relative;min-height:31px;padding-top:4px;padding-bottom:4px;border-bottom:1px solid #141b29;overflow:hidden;max-height:90px;
   transition:transform .55s cubic-bezier(.2,.9,.25,1.15),opacity .45s ease,max-height .5s ease,padding .5s ease}
 .fd-row.fd-in{transform:translateY(-26px);opacity:0;max-height:0;padding-top:0;padding-bottom:0}
@@ -99,10 +100,13 @@
   function addSignal(sig, animate = true) {
     if (rows.has(sig.id)) return;
     if (empty) { empty.remove(); empty = null; }
-    const el = makeRow(sig, animate);
+    // użytkownik przewinął niżej: nowy wiersz na górze nie może przesuwać tego, co czyta
+    const keep = list.scrollTop > 4, h0 = list.scrollHeight;
+    const el = makeRow(sig, animate && !keep);
     list.prepend(el);
+    if (keep) list.scrollTop += list.scrollHeight - h0;
     rows.set(sig.id, {el, sym: sig.sym});
-    if (animate) {
+    if (animate && !keep) {
       void el.offsetHeight; // wymuś layout, potem uruchom przejście
       requestAnimationFrame(() => {
         el.classList.remove('fd-in'); el.classList.add('fd-flash');
@@ -144,7 +148,7 @@
       // start: kilka ostatnich sygnałów z historii (od najstarszego, by najnowszy był na górze)
       const seed = SIM.signals.slice(0, MAX).reverse();
       for (const sig of seed) addSignal(sig, false);
-      for (const tr of SIM.trades.slice(0, 40).reverse()) addTrade(tr, false);
+      for (const tr of SIM.trades.slice(0, MAX).reverse()) addTrade(tr, false);
       if (!seed.length) {
         empty = document.createElement('div'); empty.className = 'fd-empty';
         empty.textContent = 'oczekiwanie na pierwszy sygnał…'; list.appendChild(empty);

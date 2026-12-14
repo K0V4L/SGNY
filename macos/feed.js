@@ -1,11 +1,12 @@
 // Odpytywanie notowań w procesie głównym, wspólne dla wszystkich dostawców (providers/*.js).
 // Żaden z dostawców nie daje darmowego strumienia na żywo, więc notowania są pobierane co kilka sekund lub rzadziej.
-// Dla dostawców z limitami (EODHD, Twelve Data, Stooq) odstęp wynika z budżetu zapytań (na minutę i na dzień),
+// Dla dostawców z limitami (Alpaca, EODHD, Twelve Data, Stooq) odstęp wynika z budżetu zapytań (na minutę i na dzień),
 // a poza sesją odpytywanie czeka do otwarcia rynku. Klucze API nie trafiają do strony.
 const path = require('path');
 const { VALID } = require('./providers/util');
 const PROVIDERS = {
   yahoo: require('./providers/yahoo'),
+  alpaca: require('./providers/alpaca'),
   eodhd: require('./providers/eodhd'),
   twelvedata: require('./providers/twelvedata'),
   stooq: require('./providers/stooq')
@@ -119,7 +120,7 @@ function configure({ keys, limits, usage }) { if (keys) P.keys = keys; if (limit
 
 // historia świec: [{t,o,h,l,c,v}]. Dostawcy z limitami mają pamięć podręczną, a gdy interwał jest niedostępny
 // albo budżet się kończy, historia przychodzi z Yahoo (darmowe) — strona dostaje informację, skąd są dane.
-const TTL = { yahoo: 0, twelvedata: 60e3, eodhd: 30 * 60e3, stooq: 60 * 60e3 };
+const TTL = { yahoo: 0, alpaca: 30e3, twelvedata: 60e3, eodhd: 30 * 60e3, stooq: 60 * 60e3 };
 async function chart(sym, iv, opts = {}) {
   sym = String(sym || '').toUpperCase();
   if (!VALID.test(sym) || !PROVIDERS.yahoo.intervals.includes(iv)) return { ok: false, error: 'zły symbol lub interwał' };

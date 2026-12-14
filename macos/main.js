@@ -4,18 +4,20 @@ const { app, BrowserWindow, Menu, shell, Notification, ipcMain, screen, dialog, 
 const NAME = 'Signal Grid US';
 const updater = require('./updater');
 const feed = require('./feed');
+const alpaca = require('./broker/alpaca');
 const path = require('path'), fs = require('fs');
 
-const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
+const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['alpaca', 'Alpaca (IEX)'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
 const POLL = [2, 5, 10, 15, 30]; // co ile sekund odpytywać (dostawcy z limitami mogą wymusić rzadziej)
 const cfgFile = () => path.join(app.getPath('userData'), 'ustawienia.json');
-let cfg = { bounds: { width: 1600, height: 1000 }, source: 'auto', notify: true, minConf: 0.6, autoUpdate: true, pollSec: 5, limits: {}, usage: null };
+let cfg = { bounds: { width: 1600, height: 1000 }, source: 'auto', notify: true, minConf: 0.6, autoUpdate: true, pollSec: 5, limits: {}, usage: null, broker: 'paper' };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), 'utf8'))); } catch {}
 if (!SOURCES.some(s => s[0] === cfg.source)) cfg.source = 'auto';
 if (!POLL.includes(cfg.pollSec)) cfg.pollSec = 5;
+if (cfg.broker !== 'live') cfg.broker = 'paper'; // domyślnie zawsze konto papierowe
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
 
-// klucze API (EODHD, Twelve Data, Stooq) — zaszyfrowane safeStorage w pęku kluczy, nigdy nie trafiają do strony
+// klucze API (EODHD, Twelve Data, Stooq, Alpaca) — zaszyfrowane safeStorage w pęku kluczy, nigdy nie trafiają do strony
 const keysFile = () => path.join(app.getPath('userData'), 'klucze.bin');
 let keysCache = null;
 function getKeys() {
@@ -28,7 +30,11 @@ function setKeys(upd) {
   for (const [id, v] of Object.entries(upd || {})) { if (v === null) delete k[id]; else if (typeof v === 'string' && v.trim()) k[id] = v.trim().slice(0, 200); }
   try { if (!safeStorage.isEncryptionAvailable()) return false; fs.writeFileSync(keysFile(), safeStorage.encryptString(JSON.stringify(k))); keysCache = k; return true; } catch { return false; }
 }
-feed.configure({ keys: getKeys, limits: () => cfg.limits, usage: { ...(cfg.usage || {}), save: u => { cfg.usage = { day: u.day, calls: u.calls }; save(); } } });
+// Alpaca: osobna para kluczy dla konta papierowego i prawdziwego (alpaca_paper_id/secret, alpaca_live_id/secret)
+function alpacaKeys(mode) { const k = getKeys(); const id = k[`alpaca_${mode}_id`], secret = k[`alpaca_${mode}_secret`]; return id && secret ? { id, secret } : null; }
+// notowania Alpaca: klucze bieżącego trybu konta, a gdy ich brak — drugiej pary (dane rynkowe są te same)
+const alpacaDataKeys = () => alpacaKeys(cfg.broker) || alpacaKeys(cfg.broker === 'live' ? 'paper' : 'live');
+feed.configure({ keys: () => ({ ...getKeys(), alpaca: alpacaDataKeys() }), limits: () => cfg.limits, usage: { ...(cfg.usage || {}), save: u => { cfg.usage = { day: u.day, calls: u.calls }; save(); } } });
 feed.setEvery(cfg.pollSec * 1000);
 // notowania z procesu głównego → strona
 feed.onRound(r => { if (win && !win.isDestroyed()) win.webContents.send('sg:data:quotes', r); });
@@ -37,14 +43,15 @@ ipcMain.handle('sg:data:chart', (e, sym, iv, opts) => feed.chart(sym, iv, opts))
 ipcMain.handle('sg:data:search', (e, q) => feed.search(q));
 ipcMain.handle('sg:data:poll', () => { feed.pollNow(); return true; });
 ipcMain.handle('sg:data:keys', () => feed.info().map(p => ({ id: p.id, label: p.label, needsKey: p.needsKey, hasKey: p.hasKey })));
-ipcMain.handle('sg:keys:info', () => feed.info());
+ipcMain.handle('sg:keys:info', () => [...feed.info(), ...['paper', 'live'].map(m => ({ id: 'alpaca_' + m, hasKey: !!alpacaKeys(m) }))]);
 ipcMain.handle('sg:keys:set', (e, d) => {
   const ok = d && d.keys && Object.keys(d.keys).length ? setKeys(d.keys) : true;
   if (d && d.limits) { for (const [id, L] of Object.entries(d.limits)) if (feed.PROVIDERS[id]) cfg.limits[id] = { ...(cfg.limits[id] || {}), ...L }; save(); }
   if (ok && win) setTimeout(load, 300); // przeładuj, żeby nowy klucz od razu zadziałał
+  if (ok && brokerWin) brokerWin.webContents.send('sg:broker:changed');
   return ok;
 });
-ipcMain.handle('sg:keys:open', (e, url) => { if (/^https:\/\/(eodhd\.com|twelvedata\.com|stooq\.com)\//.test(url)) shell.openExternal(url); });
+ipcMain.handle('sg:keys:open', (e, url) => { if (/^https:\/\/(eodhd\.com|twelvedata\.com|stooq\.com|app\.alpaca\.markets|alpaca\.markets)\//.test(url)) shell.openExternal(url); });
 
 let win;
 function load() { win.loadFile(path.join(__dirname, 'app', 'index.html'), { hash: cfg.source }); }
@@ -93,6 +100,14 @@ function buildMenu() {
       { label: 'Pobierz notowania teraz', accelerator: 'Shift+CmdOrCtrl+R', click: () => feed.pollNow() },
       { type: 'separator' },
       { label: 'Poza sesją: Yahoo co 30 s, dostawcy z limitami czekają do otwarcia', enabled: false }
+    ] },
+    { label: 'Handel', submenu: [
+      { label: 'Konto Alpaca…', accelerator: 'CmdOrCtrl+T', click: openBrokerWindow },
+      { type: 'separator' },
+      { label: 'Konto papierowe (wirtualne pieniądze)', type: 'radio', checked: cfg.broker === 'paper', click: () => setBroker('paper') },
+      { label: 'Konto na żywo (prawdziwe pieniądze)…', type: 'radio', checked: cfg.broker === 'live', click: () => setBroker('live') },
+      { type: 'separator' },
+      { label: 'Klucze Alpaca: menu Dane → Klucze API (⌘K)', enabled: false }
     ] },
     { label: 'Sygnały', submenu: [
       { label: 'Powiadomienia systemowe', type: 'checkbox', checked: cfg.notify, click: m => { cfg.notify = m.checked; save(); } },
@@ -145,11 +160,71 @@ function fitToScreen() {
 let keysWin;
 function openKeysWindow() {
   if (keysWin) return keysWin.focus();
-  keysWin = new BrowserWindow({ width: 560, height: 720, resizable: true, minimizable: false, parent: win, title: 'Klucze API i limity', backgroundColor: '#0c1019',
+  keysWin = new BrowserWindow({ width: 560, height: 880, resizable: true, minimizable: false, parent: win, title: 'Klucze API i limity', backgroundColor: '#0c1019',
     webPreferences: { preload: path.join(__dirname, 'preload-keys.js'), contextIsolation: true, sandbox: true } });
   keysWin.setMenu(null); keysWin.loadFile(path.join(__dirname, 'keys.html'));
   keysWin.on('closed', () => { keysWin = null; });
 }
+
+// ===== Handel: konto Alpaca (zapytania wyłącznie tutaj, w procesie głównym) =====
+let brokerWin;
+function openBrokerWindow() {
+  if (brokerWin) return brokerWin.focus();
+  brokerWin = new BrowserWindow({ width: 900, height: 820, minWidth: 720, minHeight: 560, parent: win, title: brokerTitle(), backgroundColor: '#0c1019',
+    webPreferences: { preload: path.join(__dirname, 'preload-broker.js'), contextIsolation: true, sandbox: true } });
+  brokerWin.setMenu(null); brokerWin.loadFile(path.join(__dirname, 'broker.html'));
+  brokerWin.on('page-title-updated', e => e.preventDefault());
+  brokerWin.on('closed', () => { brokerWin = null; });
+}
+const brokerTitle = () => `Konto Alpaca — ${cfg.broker === 'live' ? 'NA ŻYWO (prawdziwe pieniądze)' : 'papierowe'}`;
+function setBroker(mode) {
+  if (mode === 'live' && cfg.broker !== 'live') {
+    const r = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Przełącz na konto na żywo', 'Zostań na papierowym'], defaultId: 1, cancelId: 1,
+      message: 'Przełączyć na prawdziwe konto Alpaca?', detail: 'Zlecenia będą wykonywane za prawdziwe pieniądze. Każde zlecenie trzeba będzie dodatkowo potwierdzić. Klucze konta na żywo ustawisz w menu Dane → Klucze API.' });
+    if (r !== 0) mode = 'paper';
+  }
+  cfg.broker = mode; save(); buildMenu();
+  if (brokerWin) { brokerWin.setTitle(brokerTitle()); brokerWin.webContents.send('sg:broker:changed'); }
+}
+// tylko okno „Konto Alpaca” może wołać te funkcje
+const fromBroker = e => brokerWin && e.sender === brokerWin.webContents;
+const err = e => ({ ok: false, error: String(e && e.message || e).slice(0, 240) });
+async function brokerCall(e, fn) { if (!fromBroker(e)) return { ok: false, error: 'brak dostępu' }; try { return { ok: true, ...(await fn()) }; } catch (x) { return err(x); } }
+const money = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function confirmLive(message, detail) {
+  if (cfg.broker !== 'live') return true;
+  return dialog.showMessageBoxSync(brokerWin || win, { type: 'warning', buttons: ['Wykonaj (prawdziwe pieniądze)', 'Anuluj'], defaultId: 1, cancelId: 1, message, detail }) === 0;
+}
+ipcMain.handle('sg:broker:state', e => brokerCall(e, async () => {
+  const mode = cfg.broker, k = alpacaKeys(mode);
+  const base = { mode, hasKeys: { paper: !!alpacaKeys('paper'), live: !!alpacaKeys('live') } };
+  if (!k) return { ...base, account: null };
+  const [account, positions, orders, clock] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k), alpaca.orders(mode, k), alpaca.clock(mode, k).catch(() => null)]);
+  return { ...base, account, positions, orders, clock };
+}));
+// lista śledzonych spółek i ostatnie ceny z bieżącego źródła danych (do formularza zlecenia)
+ipcMain.handle('sg:broker:symbols', e => brokerCall(e, async () => {
+  let syms = []; try { syms = JSON.parse(await win.webContents.executeJavaScript('JSON.stringify(typeof SYMBOLS!=="undefined"?SYMBOLS:[])')); } catch {}
+  const last = feed.last, prices = {};
+  if (last && last.ok) for (const q of last.quotes) prices[q.sym] = q.price;
+  return { syms: Array.isArray(syms) ? syms.filter(s => typeof s === 'string').slice(0, 30) : [], prices };
+}));
+ipcMain.handle('sg:broker:order', (e, f) => brokerCall(e, async () => {
+  const mode = cfg.broker, o = alpaca.buildOrder(f);
+  const what = `${o.side === 'buy' ? 'KUP' : 'SPRZEDAJ'} ${o.qty ? o.qty + ' szt.' : money(+o.notional)} ${o.symbol} · ${o.type === 'limit' ? 'limit ' + o.limit_price : 'po cenie rynkowej'} · ${o.time_in_force.toUpperCase()}${o.extended_hours ? ' · poza sesją' : ''}`;
+  if (!confirmLive('Złożyć zlecenie na prawdziwym koncie?', what)) throw new Error('anulowano');
+  const order = await alpaca.place(mode, alpacaKeys(mode), o);
+  return { order, mode };
+}));
+ipcMain.handle('sg:broker:cancel', (e, id) => brokerCall(e, async () => { await alpaca.cancel(cfg.broker, alpacaKeys(cfg.broker), id); return {}; }));
+ipcMain.handle('sg:broker:close', (e, sym) => brokerCall(e, async () => {
+  const r = dialog.showMessageBoxSync(brokerWin || win, { type: cfg.broker === 'live' ? 'warning' : 'question', buttons: ['Zamknij pozycję', 'Anuluj'], defaultId: 1, cancelId: 1,
+    message: `Zamknąć całą pozycję ${sym}${cfg.broker === 'live' ? ' na prawdziwym koncie' : ''}?`, detail: 'Alpaca złoży zlecenie rynkowe przeciwne do pozycji.' });
+  if (r !== 0) throw new Error('anulowano');
+  return { order: await alpaca.close(cfg.broker, alpacaKeys(cfg.broker), sym) };
+}));
+ipcMain.handle('sg:broker:keys', e => { if (fromBroker(e)) openKeysWindow(); });
+ipcMain.handle('sg:broker:mode', (e, m) => { if (fromBroker(e)) setBroker(m === 'live' ? 'live' : 'paper'); return cfg.broker; });
 
 let tokenWin;
 function openTokenWindow() {
@@ -202,6 +277,7 @@ function create() {
     if (process.env.SG_SMOKE_LAYOUT) { await page("Layout.saveAs('Test A')"); await new Promise(r => setTimeout(r, 400)); const v = Menu.getApplicationMenu().items.find(i => i.label === 'Widok').submenu.items; console.log('LAYOUT_MENU', v.map(i => i.label + (i.submenu ? '[' + i.submenu.items.map(x => x.label).join(',') + ']' : '')).join(' | ')); }
     if (process.env.SG_SMOKE_FIT) { fitToScreen(); await new Promise(r => setTimeout(r, 800)); console.log('FIT', JSON.stringify(win.getBounds()), JSON.stringify(screen.getPrimaryDisplay().workArea), await win.webContents.executeJavaScript('JSON.stringify({fit:Layout.fit,docH:document.documentElement.scrollHeight,winH:innerHeight})')); await win.webContents.capturePage().then(i => fs.writeFileSync('/tmp/fit.png', i.toPNG())); fitToScreen(); await new Promise(r => setTimeout(r, 500)); console.log('UNFIT', JSON.stringify(win.getBounds())); }
     if (process.env.SG_SMOKE_KEYS) { openKeysWindow(); await new Promise(r => setTimeout(r, 2500)); fs.writeFileSync('/tmp/keys.png', (await keysWin.webContents.capturePage()).toPNG()); console.log('KEYS', await keysWin.webContents.executeJavaScript('document.getElementById("s-twelvedata").textContent+" | "+document.getElementById("d-twelvedata").value+"/"+document.getElementById("m-twelvedata").value')); }
+    if (process.env.SG_SMOKE_BROKER) { openBrokerWindow(); await new Promise(r => setTimeout(r, 2500)); fs.writeFileSync('/tmp/broker.png', (await brokerWin.webContents.capturePage()).toPNG()); console.log('BROKER', await brokerWin.webContents.executeJavaScript('document.getElementById("msg").textContent+" | "+document.getElementById("mode").textContent+" | "+document.getElementById("sym-list").children.length')); }
     if (process.env.SG_SMOKE_FOCUS) { await page("[...document.querySelectorAll('.mdTab')][3].click()"); await new Promise(r => setTimeout(r, 3000)); console.log('FOCUS', await page('JSON.stringify({focus:SIM.focus,hist:document.querySelector(".hs-root select").value})')); }
     if (process.env.SG_SMOKE_WATCH) { await page("Watch.open();document.querySelector('.wl input').value='am';document.querySelector('.wl input').dispatchEvent(new Event('input'))"); await new Promise(r => setTimeout(r, 1200)); }
     const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.SG_SMOKE, img.toPNG());

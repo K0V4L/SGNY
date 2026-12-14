@@ -13,6 +13,17 @@ button.p{background:#8f7bff;border-color:#8f7bff;color:#07090f}button.x{font-siz
 #msg{color:#9aa7bd;min-height:18px;margin-right:auto;align-self:center}</style></head>
 <body><h1>Klucze API i limity źródeł danych</h1>
 <p>Klucze są szyfrowane w pęku kluczy macOS i używa ich tylko proces główny aplikacji. Puste pole = bez zmian. Limity ustaw zgodnie ze swoim planem — aplikacja dobiera do nich odstęp odpytywania.</p>
+<fieldset><legend>Alpaca — konto maklerskie i notowania</legend>
+  <div class="st">Konto papierowe i prawdziwe mają <b>osobne</b> pary kluczy (Key ID + Secret). Wygenerujesz je w panelu Alpaca: przełącz konto u góry (Paper / Live), potem „API Keys” → „Generate”. <a data-url="https://app.alpaca.markets/signup">załóż konto</a> · <a data-url="https://app.alpaca.markets/paper/dashboard/overview">panel konta papierowego</a></div>
+  <label for="k-alpaca_paper_id">Konto papierowe — Key ID</label><input id="k-alpaca_paper_id" type="password" autocomplete="off" spellcheck="false" placeholder="PK…">
+  <label for="k-alpaca_paper_secret">Konto papierowe — Secret</label><input id="k-alpaca_paper_secret" type="password" autocomplete="off" spellcheck="false">
+  <div class="st" id="s-alpaca_paper"></div>
+  <label for="k-alpaca_live_id">Konto na żywo — Key ID (opcjonalnie, prawdziwe pieniądze)</label><input id="k-alpaca_live_id" type="password" autocomplete="off" spellcheck="false" placeholder="AK…">
+  <label for="k-alpaca_live_secret">Konto na żywo — Secret</label><input id="k-alpaca_live_secret" type="password" autocomplete="off" spellcheck="false">
+  <div class="st" id="s-alpaca_live"></div>
+  <div class="lim"><div><label for="m-alpaca">Notowania: zapytań na minutę</label><input id="m-alpaca" type="number" min="1" step="1"></div></div>
+  <div class="st">Te same klucze dają notowania (menu Dane → Alpaca): darmowo z giełdy IEX, 200 zapytań na minutę, jedno zapytanie na wszystkie spółki.</div>
+</fieldset>
 <fieldset><legend>EODHD (EOD Historical Data)</legend>
   <label for="k-eodhd">Klucz API <a data-url="https://eodhd.com/register">załóż konto</a></label><input id="k-eodhd" type="password" autocomplete="off" spellcheck="false" placeholder="np. 65f0…">
   <div class="st" id="s-eodhd"></div>

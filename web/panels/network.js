@@ -1,375 +1,382 @@
-/* Sieć decyzyjna: aktywa → wskaźniki → rdzeń → KUP/SPRZEDAJ */
+/* Sieć decyzyjna: wejścia modelu (8 wskaźników) → torus z cząstek → KUP/SPRZEDAJ
+   Lewa kolumna: karty wejść (wartość + przebieg) wybranej spółki; krzywe niosą impulsy do „swojego” sektora torusa.
+   Środek: obracający się torus z cząstek; sektor świeci i wypuszcza kolce w kolorze kierunku, proporcjonalnie do |wskaźnika|.
+   Prawa kolumna: wyjścia KUP/SPRZEDAJ i ostatnie sygnały. Górny pasek: spółki (klik = fokus we wszystkich panelach). */
 {
-  let O, ctx, tc, tctx, SIMr;
+  let O, ctx, SIMr;
   const NA = SYMBOLS.length, NI = INDICATORS.length;
-  let MAX = 2200;
-  // cząsteczki (pre-alokowane)
-  let pSt, pU, pSp, pA, pI, pCol, pJx, pJy, pOx, pOy, pX, pY, freeStack, freeTop = 0;
-  const acc = new Float32Array(NA * NI);
-  // layout
-  const L = { w: 0, h: 0, d: 1, cx: 0, cy: 0, R: 0, rc: 0, compact: false, ax: new Float32Array(NA), ay: new Float32Array(NA),
-    ix: new Float32Array(NI), iy: new Float32Array(NI), ith: new Float32Array(NI), ox: new Float32Array(2), oy: new Float32Array(2) };
-  // stan wizualny
-  const st = { rot: 0, rotSpeed: 0, maxS: 0, meanS: 0, flash: 0, flashSide: 0, energy: 0, time: 0, alive: 0, activity: 0,
-    aPulse: new Float32Array(NA), iPulse: new Float32Array(NI), oPulse: new Float32Array(2), ind: new Float32Array(NA * NI),
-    score: new Float32Array(NA), label: null, labelT: 0, ring: [] };
-  // rdzeń – prekomputacja
-  const K = 72;
-  let M = 96;
-  const c2 = new Float32Array(K + 1), s2 = new Float32Array(K + 1), c3 = new Float32Array(K + 1), s3 = new Float32Array(K + 1),
-    c5 = new Float32Array(K + 1), s5 = new Float32Array(K + 1);
-  for (let k = 0; k <= K; k++) { const t = k / K * Math.PI * 2; c2[k] = Math.cos(2 * t); s2[k] = Math.sin(2 * t); c3[k] = Math.cos(3 * t); s3[k] = Math.sin(3 * t); c5[k] = Math.cos(5 * t); s5[k] = Math.sin(5 * t); }
-
   const SHORT = ['RSI', 'MACD', 'MOM', 'Z-SC', 'WOL', 'OB', 'FLOW', 'TRND'];
   const FONT = '"JetBrains Mono",ui-monospace,monospace';
-  const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`; };
+  const TAU = Math.PI * 2, SEC = TAU / NI;
+  const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${clamp(a, 0, 1).toFixed(3)})`; };
+  const BASE = '#9db7e8';
 
-  function alloc(n) {
-    MAX = n;
-    pSt = new Int8Array(n).fill(-1); pU = new Float32Array(n); pSp = new Float32Array(n); pA = new Uint8Array(n); pI = new Uint8Array(n);
-    pCol = new Uint8Array(n); pJx = new Float32Array(n); pJy = new Float32Array(n); pOx = new Float32Array(n); pOy = new Float32Array(n);
-    pX = new Float32Array(n); pY = new Float32Array(n);
-    freeStack = new Int32Array(n); freeTop = 0; for (let i = n - 1; i >= 0; i--) freeStack[freeTop++] = i;
+  // historia wskaźników do przebiegów na kartach (per spółka × wskaźnik)
+  const HN = 90, hist = new Float32Array(NA * NI * HN);
+  let hPos = 0, hLen = 0, tickN = 0;
+
+  // punkty torusa
+  let NP = 0, pu, pcv, psv, pr, pr2, px, py, ps, pz, pk, pw, pb;
+  // stan wizualny
+  const st = { spin: 0, time: 0, maxS: 0, flash: 0, flashSide: 0, score: new Float32Array(NA), ind: new Float32Array(NA * NI),
+    sv: new Float32Array(NI), hit: new Float32Array(NI), oPulse: new Float32Array(2), pulses: [], outP: [], ring: [], label: null, labelT: 0, fresh: 0 };
+  // układ
+  const L = { w: 0, h: 0, compact: false, top: 0, bot: 0, lw: 0, rw: 0, cx: 0, cy: 0, R0: 0, r0: 0, f: 0, el: 0.55,
+    cards: [], chips: [], outs: [], anc: new Float32Array(NI * 2), outA: new Float32Array(2) };
+
+  function genPoints(U, V) {
+    NP = U * V;
+    pu = new Float32Array(NP); pcv = new Float32Array(NP); psv = new Float32Array(NP); pr = new Float32Array(NP); pr2 = new Float32Array(NP);
+    px = new Float32Array(NP); py = new Float32Array(NP); ps = new Float32Array(NP); pz = new Float32Array(NP);
+    pk = new Uint8Array(NP); pw = new Float32Array(NP); pb = new Uint8Array(NP);
+    let i = 0;
+    for (let a = 0; a < U; a++) for (let b = 0; b < V; b++, i++) {
+      const v = (b + 0.5 + (a % 2) * 0.5 + rnd(-0.15, 0.15)) / V * TAU;
+      pu[i] = (a + rnd(-0.2, 0.2)) / U * TAU; pcv[i] = Math.cos(v); psv[i] = Math.sin(v); pr[i] = Math.random(); pr2[i] = Math.random();
+    }
   }
-  function spawn() { if (!freeTop) return -1; return freeStack[--freeTop]; }
-  function kill(i) { pSt[i] = -1; freeStack[freeTop++] = i; }
 
   function layout() {
     const w = O.w, h = O.h; L.w = w; L.h = h;
     const compact = L.compact = w < 560;
-    const pad = compact ? 10 : 16;
-    const axX = compact ? pad + 38 : pad + 52;
-    const outX = compact ? w - pad - 18 : w - pad - 56;
-    const top = compact ? 40 : 46, bot = compact ? 24 : 30;
-    for (let i = 0; i < NA; i++) { L.ax[i] = axX; L.ay[i] = top + (h - top - bot) * (i + 0.5) / NA; }
-    L.cx = (axX + outX) / 2; L.cy = h / 2 + (compact ? 8 : 6);
-    const labW = compact ? 66 : 92;
-    L.R = Math.max(50, Math.min(h / 2 - (compact ? 52 : 44), outX - L.cx - labW, L.cx - axX - labW));
-    L.rc = L.R * (compact ? 0.58 : 0.52);
-    for (let k = 0; k < NI; k++) { const th = -Math.PI / 2 + Math.PI / 8 + k * Math.PI / 4; L.ith[k] = th; L.ix[k] = L.cx + Math.cos(th) * L.R; L.iy[k] = L.cy + Math.sin(th) * L.R; }
-    const od = compact ? L.R * 0.6 : Math.min(h * 0.24, L.R * 0.9);
-    L.ox[0] = outX; L.oy[0] = L.cy - od; L.ox[1] = outX; L.oy[1] = L.cy + od;
-    M = compact ? 60 : 96;
-    const want = compact ? 1000 : 2200; if (want !== MAX || !pSt) alloc(want);
-  }
-
-  function fitTrail() {
-    if (tc.width !== O.cv.width || tc.height !== O.cv.height) {
-      tc.width = O.cv.width; tc.height = O.cv.height; L.d = O.cv.width / Math.max(1, O.w);
-      tctx.setTransform(L.d, 0, 0, L.d, 0, 0);
-    }
-    if (L.w !== O.w || L.h !== O.h) { layout(); for (let i = 0; i < MAX; i++) if (pSt[i] >= 0) kill(i); }
-  }
-
-  // pozycja cząsteczki
-  function pos(i) {
-    const u = pU[i], s = pSt[i];
-    if (s === 0) {
-      const a = pA[i], k = pI[i];
-      const x0 = L.ax[a], y0 = L.ay[a], x3 = L.ix[k], y3 = L.iy[k];
-      const x1 = x0 + (L.cx - x0) * 0.45, y1 = y0;
-      const x2 = L.cx + (x3 - L.cx) * 1.5, y2 = L.cy + (y3 - L.cy) * 1.5;
-      const v = 1 - u, b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u;
-      const j = Math.sin(Math.PI * u) * 11;
-      pX[i] = b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3 + pJx[i] * j;
-      pY[i] = b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3 + pJy[i] * j;
-    } else if (s === 1) {
-      const k = pI[i];
-      const e = u * u * (3 - 2 * u);
-      const r = L.R + (L.rc * 0.18 - L.R) * e + pJx[i] * 6 * (1 - u);
-      const th = L.ith[k] + u * (1.5 + pJy[i] * 0.4) + st.rot * 0.15 * u;
-      pX[i] = L.cx + Math.cos(th) * r; pY[i] = L.cy + Math.sin(th) * r;
+    L.top = 34; L.bot = compact ? 8 : 22;
+    L.lw = compact ? Math.min(96, w * 0.28) : clamp(w * 0.19, 128, 200);
+    L.rw = compact ? 50 : clamp(w * 0.19, 128, 190);
+    const pad = compact ? 6 : 10;
+    // karty wejść
+    L.cards = [];
+    const ch = (h - L.top - L.bot) / NI;
+    for (let k = 0; k < NI; k++) L.cards.push({ x: pad, y: L.top + k * ch + 2, w: L.lw - pad, h: ch - 5 });
+    // środek
+    const x0 = L.lw + (compact ? 14 : 34), x1 = w - L.rw - (compact ? 8 : 34);
+    L.cx = (x0 + x1) / 2; L.cy = L.top + (h - L.top - L.bot) * 0.53;
+    const ah = h - L.top - L.bot;
+    L.R0 = Math.max(28, Math.min((x1 - x0) * 0.34, ah * 0.4));
+    L.r0 = L.R0 * 0.48; L.f = L.R0 * 7;
+    const want = compact ? [70, 18] : [130, 30];
+    if (NP !== want[0] * want[1]) genPoints(want[0], want[1]);
+    // wyjścia + lista sygnałów
+    const rx = w - L.rw;
+    if (compact) {
+      L.outs = [{ x: rx + 4, y: L.cy - 48, w: L.rw - 8, h: 36 }, { x: rx + 4, y: L.cy + 12, w: L.rw - 8, h: 36 }];
     } else {
-      const c = pCol[i], v = 1 - u;
-      const x1 = L.cx + pOx[i], y1 = L.cy + pOy[i];
-      pX[i] = v * v * L.cx + 2 * v * u * x1 + u * u * L.ox[c];
-      pY[i] = v * v * L.cy + 2 * v * u * y1 + u * u * L.oy[c];
+      L.outs = [{ x: rx, y: L.top + 2, w: L.rw - pad, h: 40 }, { x: rx, y: L.top + 48, w: L.rw - pad, h: 40 }];
     }
+    L.list = { x: rx, y: L.top + 98, w: L.rw - pad, h: h - L.top - 98 - L.bot };
   }
+
+  // rzut punktu z układu torusa (X,Y w płaszczyźnie, Z = oś) na ekran; zwraca skalę perspektywy
+  let _x = 0, _y = 0, _d = 0;
+  function proj(X, Y, Z) {
+    const e = L.el, ce = Math.cos(e), se = Math.sin(e);
+    const sy = Y * se - Z * ce, d = Y * ce + Z * se, s = L.f / (L.f - d);
+    _x = L.cx + X * s; _y = L.cy + sy * s; _d = d; return s;
+  }
+  // kąt sektora k (stały w przestrzeni, torus się przez niego przewija): od tyłu-lewej, przez przód, do tyłu-prawej
+  const secAng = k => -Math.PI / 2 - (k + 0.5) * SEC;
 
   function onSignal(sig) {
     const side = sig.side === 'BUY' ? 0 : 1;
-    st.flash = 1; st.flashSide = side; st.oPulse[side] = 1;
-    const ai = SIMr.assets.findIndex(a => a.sym === sig.sym); if (ai >= 0) st.aPulse[ai] = 1;
-    for (const r of sig.reasons) { const k = INDICATORS.indexOf(r.name); if (k >= 0) st.iPulse[k] = 1; }
-    st.label = sig; st.labelT = 0;
+    st.flash = 1; st.flashSide = side; st.oPulse[side] = 1; st.fresh = 1;
+    for (const r of sig.reasons) {
+      let k = INDICATORS.indexOf(r.name);
+      if (k < 0 && /^Z-score/.test(r.name)) k = INDICATORS.indexOf('Z-score');
+      if (k >= 0) { st.hit[k] = 1; for (let q = 0; q < 4; q++) st.pulses.push({ k, u: -q * 0.12, sp: 1.6, col: side, big: 1 }); }
+    }
+    for (let q = 0; q < 6; q++) st.outP.push({ s: side, u: -q * 0.08 });
     st.ring.push({ t: 0, side }); if (st.ring.length > 4) st.ring.shift();
-    const n = L.compact ? 70 : 180;
-    for (let q = 0; q < n; q++) {
-      const i = spawn(); if (i < 0) break;
-      pSt[i] = 2; pU[i] = -rnd(0, 0.35); pSp[i] = rnd(1.1, 1.9); pCol[i] = side;
-      const ang = rnd(0, Math.PI * 2), rr = rnd(0.2, 1.2) * L.rc;
-      pOx[i] = Math.cos(ang) * rr + (L.ox[side] - L.cx) * 0.25; pOy[i] = Math.sin(ang) * rr;
-      pX[i] = L.cx; pY[i] = L.cy;
-    }
-  }
-
-  function drawCore(c, now) {
-    const { cx, cy, rc } = L;
-    const bright = clamp(0.35 + st.maxS * 1.1 + st.flash * 0.9 + st.energy * 0.3, 0, 2.2);
-    const turb = 0.06 + st.maxS * 0.75 + st.flash * 0.4;
-    // poświata
-    const tint = st.meanS >= 0 ? C.buy : C.sell;
-    let g = c.createRadialGradient(cx, cy, 0, cx, cy, rc * 1.25);
-    g.addColorStop(0, hexA('#8f7bff', 0.28 * bright)); g.addColorStop(0.45, hexA(tint, 0.08 * bright)); g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g; c.beginPath(); c.arc(cx, cy, rc * 1.25, 0, Math.PI * 2); c.fill();
-    // włókna torusa
-    const R0 = rc * 0.58, r0 = rc * 0.3, f = rc * 3.2;
-    const tilt = 1.05 + Math.sin(st.time * 0.27) * 0.22, ct = Math.cos(tilt), stt = Math.sin(tilt);
-    const cr = Math.cos(st.rot), sr = Math.sin(st.rot);
-    const wob = Math.sin(st.time * 0.19) * 0.35, cw = Math.cos(wob), sw = Math.sin(wob);
-    const groups = [C.accent, C.cyan, tint, '#c9d4ff'];
-    const G = groups.length;
-    c.lineWidth = L.compact ? 0.7 : 0.8;
-    for (let gI = 0; gI < G; gI++) {
-      c.strokeStyle = hexA(groups[gI], clamp((gI === 3 ? 0.035 : 0.07) * bright, 0, 0.5));
-      c.beginPath();
-      for (let j = gI; j < M; j += G) {
-        const ph = j / M * Math.PI * 2, cph = Math.cos(ph), sph = Math.sin(ph);
-        const b = st.time * 1.3 + j * 0.7, cb = Math.cos(b), sb = Math.sin(b);
-        for (let k = 0; k <= K; k++) {
-          const cm = c3[k] * cph - s3[k] * sph, sm = s3[k] * cph + c3[k] * sph;
-          const rr = r0 * (1 + turb * 0.55 * (s5[k] * cb + c5[k] * sb));
-          const ring = R0 + rr * cm;
-          let x = ring * c2[k], y = ring * s2[k], z = rr * sm;
-          const xr = x * cr - y * sr, yr = x * sr + y * cr;
-          const y2 = yr * ct - z * stt, z2 = yr * stt + z * ct;
-          const x3 = xr * cw + z2 * sw, z3 = -xr * sw + z2 * cw;
-          const s = f / (f + z3);
-          const px = cx + x3 * s, py = cy + y2 * s;
-          if (k === 0) c.moveTo(px, py); else c.lineTo(px, py);
-        }
-      }
-      c.stroke();
-    }
-    // jądro
-    g = c.createRadialGradient(cx, cy, 0, cx, cy, rc * 0.32);
-    g.addColorStop(0, hexA('#ffffff', clamp(0.25 + 0.35 * bright, 0, 1))); g.addColorStop(0.3, hexA(C.accent, 0.35 * bright)); g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g; c.beginPath(); c.arc(cx, cy, rc * 0.32, 0, Math.PI * 2); c.fill();
-    // fale sygnału
-    for (const r of st.ring) {
-      const e = r.t / 1.6; if (e >= 1) continue;
-      c.strokeStyle = hexA(r.side ? C.sell : C.buy, 0.7 * (1 - e)); c.lineWidth = 2.5 * (1 - e) + 0.5;
-      c.beginPath(); c.arc(cx, cy, rc * (0.3 + e * 1.6), 0, Math.PI * 2); c.stroke();
-    }
-    if (st.flash > 0.01) {
-      g = c.createRadialGradient(cx, cy, 0, cx, cy, rc * 1.1);
-      const fc = st.flashSide ? C.sell : C.buy;
-      g.addColorStop(0, hexA('#ffffff', 0.5 * st.flash)); g.addColorStop(0.35, hexA(fc, 0.35 * st.flash)); g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g; c.beginPath(); c.arc(cx, cy, rc * 1.1, 0, Math.PI * 2); c.fill();
-    }
+    st.label = sig; st.labelT = 0;
   }
 
   function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function bez(x0, y0, x1, y1, x2, y2, x3, y3, u) {
+    const v = 1 - u, b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u;
+    _x = b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3; _y = b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3;
+  }
+  function inCurve(k) { // karta k → sektor k
+    const cd = L.cards[k], x0 = cd.x + cd.w, y0 = cd.y + cd.h / 2, x3 = L.anc[k * 2], y3 = L.anc[k * 2 + 1], dx = x3 - x0;
+    return [x0, y0, x0 + Math.max(30, dx * 0.45), y0, x3 - dx * 0.25, y3 + (y0 - y3) * 0.15, x3, y3];
+  }
+  function outCurve(s) {
+    const o = L.outs[s], x0 = L.outA[0], y0 = L.outA[1], x3 = o.x, y3 = o.y + o.h / 2, dx = x3 - x0;
+    return [x0, y0, x0 + dx * 0.5, y0, x3 - dx * 0.4, y3, x3, y3];
+  }
+
+  function focusIdx(S) {
+    const fi = S.focus ? S.assets.findIndex(a => a.sym === S.focus) : -1;
+    return fi >= 0 ? fi : st.score.reduce((b, v, i) => Math.abs(v) > Math.abs(st.score[b]) ? i : b, 0);
+  }
 
   Panels.register('network', {
     init(body, S, UI) {
       SIMr = S; O = UI.canvas(body); ctx = O.ctx;
-      tc = document.createElement('canvas'); tctx = tc.getContext('2d');
-      alloc(2200); layout(); fitTrail();
+      layout();
       S.on('signal', onSignal);
       S.on('tick', () => {
-        let mx = 0, mean = 0;
-        S.assets.forEach((a, i) => { st.score[i] = a.score; mx = Math.max(mx, Math.abs(a.score)); mean += a.score; INDICATORS.forEach((n, k) => st.ind[i * NI + k] = a.ind[n]); });
-        st.tMax = mx; st.tMean = mean / NA;
+        let mx = 0;
+        S.assets.forEach((a, i) => { st.score[i] = a.score; mx = Math.max(mx, Math.abs(a.score)); INDICATORS.forEach((n, k) => st.ind[i * NI + k] = a.ind[n]); });
+        st.tMax = mx;
+        if (tickN++ % 3 === 0) {
+          for (let i = 0; i < NA; i++) { for (let k = 0; k < NI; k++) hist[(i * NI + k) * HN + hPos] = st.ind[i * NI + k]; }
+          hPos = (hPos + 1) % HN; hLen = Math.min(HN, hLen + 1);
+        }
+      });
+      O.cv.style.cursor = 'default';
+      O.cv.addEventListener('mousemove', e => {
+        const r = O.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        O.cv.style.cursor = L.chips.some(c => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) ? 'pointer' : 'default';
+      });
+      O.cv.addEventListener('click', e => {
+        const r = O.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        const c = L.chips.find(c => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+        if (c) S.setFocus(S.focus === c.sym ? null : c.sym);
       });
     },
     frame(now, dt) {
-      fitTrail();
-      const c = ctx, w = O.w, h = O.h, S = SIMr;
+      if (L.w !== O.w || L.h !== O.h) layout();
+      const c = ctx, w = O.w, h = O.h, S = SIMr, live = !!S.feed;
       st.time += dt;
       st.maxS += ((st.tMax || 0) - st.maxS) * Math.min(1, dt * 3);
-      st.meanS += ((st.tMean || 0) - st.meanS) * Math.min(1, dt * 2);
-      st.rotSpeed = 0.18 + st.maxS * 0.9 + st.flash * 2.2;
-      st.rot += st.rotSpeed * dt;
-      st.flash = Math.max(0, st.flash - dt * 1.4);
-      st.energy *= Math.exp(-dt * 1.5);
-      for (let i = 0; i < NA; i++) st.aPulse[i] = Math.max(0, st.aPulse[i] - dt * 0.6);
-      for (let k = 0; k < NI; k++) st.iPulse[k] = Math.max(0, st.iPulse[k] - dt * 0.6);
-      st.oPulse[0] = Math.max(0, st.oPulse[0] - dt * 0.7); st.oPulse[1] = Math.max(0, st.oPulse[1] - dt * 0.7);
+      st.spin += (0.12 + st.maxS * 0.5 + st.flash * 1.4) * dt;
+      st.flash = Math.max(0, st.flash - dt * 1.1);
+      st.fresh = Math.max(0, st.fresh - dt * 0.5);
+      for (let k = 0; k < NI; k++) st.hit[k] = Math.max(0, st.hit[k] - dt * 0.8);
+      st.oPulse[0] = Math.max(0, st.oPulse[0] - dt * 0.6); st.oPulse[1] = Math.max(0, st.oPulse[1] - dt * 0.6);
       for (const r of st.ring) r.t += dt;
       if (st.label) { st.labelT += dt; if (st.labelT > 4.6) st.label = null; }
+      L.el = 0.66 + Math.sin(st.time * 0.21) * 0.07;
 
-      // --- spawn ---
-      const Kr = (L.compact ? 50 : 120);
-      let rateSum = 0;
-      for (let a = 0; a < NA; a++) for (let k = 0; k < NI; k++) {
-        const v = st.ind[a * NI + k], av = Math.abs(v);
-        const r = av * Math.sqrt(av) * Kr * (1 + st.aPulse[a] * 2);
-        rateSum += r;
-        acc[a * NI + k] += r * dt;
-        while (acc[a * NI + k] >= 1) {
-          acc[a * NI + k] -= 1;
-          const i = spawn(); if (i < 0) { acc[a * NI + k] = 0; break; }
-          pSt[i] = 0; pU[i] = 0; pSp[i] = rnd(0.4, 0.7); pA[i] = a; pI[i] = k; pCol[i] = v >= 0 ? 0 : 1;
-          pJx[i] = gauss() * 0.5; pJy[i] = gauss() * 0.5;
-        }
-      }
-      st.activity += (clamp(rateSum / (Kr * 48 * 0.25), 0, 1) - st.activity) * Math.min(1, dt * 2);
+      const fo = focusIdx(S), fa = S.assets[fo], fsc = st.score[fo];
+      for (let k = 0; k < NI; k++) st.sv[k] += (st.ind[fo * NI + k] - st.sv[k]) * Math.min(1, dt * 4);
 
-      // --- update + trail canvas ---
-      const t = tctx;
-      t.globalCompositeOperation = 'destination-out';
-      t.fillStyle = `rgba(0,0,0,${clamp(0.11 * dt * 60, 0.04, 0.6).toFixed(3)})`;
-      t.fillRect(0, 0, w, h);
-      t.globalCompositeOperation = 'lighter';
-      let alive = 0;
-      for (let i = 0; i < MAX; i++) {
-        const s = pSt[i]; if (s < 0) continue;
-        pU[i] += pSp[i] * dt;
-        if (pU[i] >= 1) {
-          if (s === 0) { pSt[i] = 1; pU[i] = 0; pSp[i] = rnd(0.7, 1.1); }
-          else { if (s === 1) st.energy = Math.min(1.5, st.energy + 0.0015); else st.oPulse[pCol[i]] = Math.min(1, st.oPulse[pCol[i]] + 0.01); kill(i); continue; }
-        }
-        if (pU[i] < 0) { pX[i] = L.cx; pY[i] = L.cy; continue; }
-        pos(i); alive++;
-      }
-      st.alive = alive;
-      const sz = L.compact ? 1.4 : 1.6;
-      for (let col = 0; col < 2; col++) {
-        // strumień wejściowy (przygaszony)
-        t.fillStyle = hexA(col ? C.sell : C.buy, 0.55);
-        t.beginPath();
-        for (let i = 0; i < MAX; i++) { const s = pSt[i]; if (s < 0 || s === 2 || pCol[i] !== col) continue; t.rect(pX[i] - sz / 2, pY[i] - sz / 2, sz, sz); }
-        t.fill();
-        // wystrzał sygnału
-        t.fillStyle = hexA(col ? C.sell : C.buy, 0.95);
-        t.beginPath();
-        for (let i = 0; i < MAX; i++) { if (pSt[i] !== 2 || pCol[i] !== col || pU[i] < 0) continue; t.rect(pX[i] - 1.3, pY[i] - 1.3, 2.6, 2.6); }
-        t.fill();
-      }
-
-      // --- scena główna ---
-      c.globalCompositeOperation = 'source-over';
-      c.clearRect(0, 0, w, h);
-      const { cx, cy, R, rc } = L;
-      // siatka tła: pierścienie
-      c.strokeStyle = C.grid; c.lineWidth = 1;
-      c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
-      c.setLineDash([2, 6]); c.beginPath(); c.arc(cx, cy, R * 0.78, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
-      // obracające się znaczniki na pierścieniu
-      c.strokeStyle = hexA(C.accent, 0.35); c.beginPath();
-      for (let q = 0; q < 72; q++) { const a = q / 72 * Math.PI * 2 - st.rot * 0.08; const r1 = R + 4, r2 = R + (q % 6 ? 7 : 12); c.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); }
-      c.stroke();
-      // połączenia aktywo -> wskaźnik (cienkie)
-      c.lineWidth = 0.6;
-      for (let a = 0; a < NA; a++) {
-        for (let k = 0; k < NI; k++) {
-          const v = st.ind[a * NI + k], al = Math.abs(v) * 0.13 + st.aPulse[a] * 0.25;
-          if (al < 0.03) continue;
-          c.strokeStyle = hexA(v >= 0 ? C.buy : C.sell, al);
-          const x0 = L.ax[a], y0 = L.ay[a], x3 = L.ix[k], y3 = L.iy[k];
-          c.beginPath(); c.moveTo(x0, y0);
-          c.bezierCurveTo(x0 + (cx - x0) * 0.45, y0, cx + (x3 - cx) * 1.5, cy + (y3 - cy) * 1.5, x3, y3); c.stroke();
-        }
-      }
-      // rdzeń -> wyjścia
-      for (let s = 0; s < 2; s++) {
-        const col = s ? C.sell : C.buy;
-        c.strokeStyle = hexA(col, 0.12 + st.oPulse[s] * 0.5); c.lineWidth = 1 + st.oPulse[s] * 2;
-        c.beginPath(); c.moveTo(cx + rc * 0.5, cy); c.quadraticCurveTo((cx + L.ox[s]) / 2 + 20, L.oy[s], L.ox[s], L.oy[s]); c.stroke();
-      }
-      // rdzeń + trail (lighter)
-      c.globalCompositeOperation = 'lighter';
-      drawCore(c, now);
-      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(tc, 0, 0); c.restore();
-      c.globalCompositeOperation = 'source-over';
-
-      const fs = L.compact ? 10 : 11;
-      // węzły wskaźników
-      const fi = S.focus ? S.assets.findIndex(a => a.sym === S.focus) : -1;
-      const focus = fi >= 0 ? fi : st.score.reduce((b, v, i) => Math.abs(v) > Math.abs(st.score[b]) ? i : b, 0);
+      // kotwice sektorów (zewnętrzny równik, lekko u góry) i wyjście rdzenia
       for (let k = 0; k < NI; k++) {
-        const x = L.ix[k], y = L.iy[k];
-        let mean = 0; for (let a = 0; a < NA; a++) mean += st.ind[a * NI + k]; mean /= NA;
-        const fv = st.ind[focus * NI + k];
-        const col = fv >= 0 ? C.buy : C.sell, p = st.iPulse[k];
-        const r = (L.compact ? 6 : 9) + p * 4;
-        if (p > 0.01) { c.fillStyle = hexA(col, 0.25 * p); c.beginPath(); c.arc(x, y, r + 10 * p, 0, Math.PI * 2); c.fill(); }
-        c.fillStyle = '#0b0f1a'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-        c.strokeStyle = C.line; c.lineWidth = 1; c.stroke();
-        c.strokeStyle = col; c.lineWidth = 2.2;
-        c.beginPath(); c.arc(x, y, r + 2.5, -Math.PI / 2, -Math.PI / 2 + Math.abs(fv) * Math.PI * 2 * (fv >= 0 ? 1 : -1), fv < 0); c.stroke();
-        c.fillStyle = hexA(mean >= 0 ? C.buy : C.sell, 0.35 + Math.abs(mean)); c.beginPath(); c.arc(x, y, 2.5, 0, Math.PI * 2); c.fill();
-        // etykieta
-        const ca = Math.cos(L.ith[k]), sa = Math.sin(L.ith[k]);
-        const lx = x + ca * (r + 10), ly = y + sa * (r + 10);
-        c.textAlign = ca > 0.2 ? 'left' : ca < -0.2 ? 'right' : 'center';
-        c.textBaseline = sa > 0.3 ? 'top' : sa < -0.3 ? 'bottom' : 'middle';
-        c.font = `600 ${fs}px ${FONT}`; c.fillStyle = p > 0.05 ? '#ffffff' : '#aab6cc';
-        c.fillText(L.compact ? SHORT[k] : INDICATORS[k], lx, ly);
-        c.font = `${fs - 1 < 10 ? 10 : fs - 1}px ${FONT}`; c.fillStyle = col;
-        const vy = c.textBaseline === 'bottom' ? ly - fs - 1 : ly + fs + 1;
-        c.fillText((fv >= 0 ? '+' : '') + fv.toFixed(2), lx, c.textBaseline === 'middle' ? ly + fs + 1 : vy);
+        const a = secAng(k), rr = L.R0 + L.r0 * 0.75;
+        proj(Math.cos(a) * rr, Math.sin(a) * rr, L.r0 * 0.6); L.anc[k * 2] = _x; L.anc[k * 2 + 1] = _y;
       }
-      // węzły aktywów
-      for (let a = 0; a < NA; a++) {
-        const as = S.assets[a], x = L.ax[a], y = L.ay[a], p = st.aPulse[a], sc = st.score[a];
-        const r = (L.compact ? 6 : 8) + p * 4;
-        const g = c.createRadialGradient(x, y, 0, x, y, r * 3);
-        g.addColorStop(0, hexA(as.color, 0.35 + p * 0.4)); g.addColorStop(1, 'rgba(0,0,0,0)');
-        c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 3, 0, Math.PI * 2); c.fill();
-        c.fillStyle = as.color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-        c.strokeStyle = '#07090f'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, r * 0.45, 0, Math.PI * 2); c.stroke();
-        // pierścień score
-        c.strokeStyle = sc >= 0 ? C.buy : C.sell; c.lineWidth = 2;
-        c.beginPath(); c.arc(x, y, r + 3.5, -Math.PI / 2, -Math.PI / 2 + Math.abs(sc) * Math.PI * 2 * (sc >= 0 ? 1 : -1), sc < 0); c.stroke();
-        c.font = `600 ${fs}px ${FONT}`; c.fillStyle = '#d7e0ef';
-        const tx = x - r - (L.compact ? 6 : 10);
-        c.textAlign = 'right'; c.textBaseline = 'middle';
-        c.fillText(as.sym, tx, y - 6);
-        c.font = `10px ${FONT}`; c.fillStyle = sc >= 0 ? C.buy : C.sell; c.fillText((sc >= 0 ? '+' : '') + sc.toFixed(2), tx, y + 7);
-      }
-      // węzły wyjściowe
-      for (let s = 0; s < 2; s++) {
-        const x = L.ox[s], y = L.oy[s], p = st.oPulse[s], col = s ? C.sell : C.buy;
-        const r = (L.compact ? 9 : 13) + p * 5;
-        const g = c.createRadialGradient(x, y, 0, x, y, r * 3.2);
-        g.addColorStop(0, hexA(col, 0.2 + p * 0.55)); g.addColorStop(1, 'rgba(0,0,0,0)');
-        c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 3.2, 0, Math.PI * 2); c.fill();
-        c.save(); c.translate(x, y); c.rotate(Math.PI / 4 + p * Math.PI / 2);
-        c.fillStyle = '#0b0f1a'; c.fillRect(-r * 0.75, -r * 0.75, r * 1.5, r * 1.5);
-        c.strokeStyle = col; c.lineWidth = 1.6 + p * 1.5; c.strokeRect(-r * 0.75, -r * 0.75, r * 1.5, r * 1.5);
-        c.restore();
-        c.fillStyle = col; c.font = `800 ${L.compact ? 10 : 12}px ${FONT}`;
-        c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s ? '▼' : '▲', x, y + 0.5);
-        c.textBaseline = s ? 'top' : 'bottom';
-        const ty = s ? y + r + 8 : y - r - 8;
-        c.textAlign = L.compact ? 'right' : 'center';
-        const tx = L.compact ? w - 6 : x;
-        c.fillText(s ? 'SPRZEDAJ' : 'KUP', tx, ty);
-        c.font = `10px ${FONT}`; c.fillStyle = C.dim;
-        c.fillText(`${s ? S.stats.sell : S.stats.buy} sygn.`, tx, s ? ty + 14 : ty - 14);
-      }
-      // rogi: statystyki
-      c.textAlign = 'left'; c.textBaseline = 'top';
-      c.font = `10px ${FONT}`; c.fillStyle = C.dim;
-      const degS = st.rotSpeed * 180 / Math.PI;
-      c.fillText('obrót rdzenia', 10, 8);
-      c.fillStyle = C.ink; c.font = `600 ${fs}px ${FONT}`; c.fillText(degS.toFixed(1) + '°/s', 10, 21);
-      const bx = L.compact ? 96 : 118;
-      c.font = `10px ${FONT}`; c.fillStyle = C.dim; c.fillText('aktywność', bx, 8);
-      const bw = L.compact ? 54 : 70;
-      c.fillStyle = C.grid; c.fillRect(bx, 24, bw, 6);
-      const ag = c.createLinearGradient(bx, 0, bx + bw, 0); ag.addColorStop(0, C.cyan); ag.addColorStop(1, C.accent);
-      c.fillStyle = ag; c.fillRect(bx, 24, bw * st.activity, 6);
-      c.fillStyle = C.ink; c.fillText((st.activity * 100).toFixed(0) + '%', bx + bw + 5, 21);
-      if (!L.compact) {
-        c.fillStyle = C.dim; c.fillText('cząsteczki', 250, 8);
-        c.fillStyle = C.ink; c.font = `600 ${fs}px ${FONT}`; c.fillText(String(st.alive), 250, 21);
-      }
-      c.textAlign = 'right'; c.font = `10px ${FONT}`; c.fillStyle = C.dim;
-      c.fillText(fi >= 0 ? 'fokus · wybrana spółka' : 'fokus · max |score|', w - 10, 8);
-      const fa = S.assets[focus], fsc = st.score[focus];
-      c.font = `600 ${fs}px ${FONT}`; c.fillStyle = fsc >= 0 ? C.buy : C.sell;
-      c.fillText(`${fa.sym} ${(fsc >= 0 ? '+' : '') + fsc.toFixed(2)} / próg 0.38`, w - 10, 21);
-      // pasek progu na dole
-      if (!L.compact) {
-        c.textAlign = 'center'; c.textBaseline = 'bottom'; c.font = `10px ${FONT}`; c.fillStyle = C.dim;
-        c.fillText('gęstość strumienia = |wskaźnik| · kolor = kierunek · rdzeń jaśnieje wraz z max |score|', cx, h - 8);
+      proj(L.R0 + L.r0 * 1.02, 0, 0); L.outA[0] = _x; L.outA[1] = _y;
+
+      c.clearRect(0, 0, w, h);
+      const fs = L.compact ? 10 : 11;
+
+      // --- pasek spółek ---
+      L.chips = [];
+      {
+        const x0 = 8, cw = Math.min(96, (w - 16) / NA), chh = 20;
+        c.textBaseline = 'middle';
+        for (let i = 0; i < NA; i++) {
+          const a = S.assets[i], x = x0 + i * cw, y = 7, on = i === fo, sc = st.score[i];
+          L.chips.push({ x, y, w: cw - 4, h: chh, sym: a.sym });
+          roundRect(c, x, y, cw - 4, chh, 4);
+          c.fillStyle = on ? hexA(a.color, 0.18) : '#0b1019'; c.fill();
+          c.strokeStyle = on ? a.color : C.line; c.lineWidth = on && S.focus ? 1.5 : 1; c.stroke();
+          c.fillStyle = sc >= 0 ? C.buy : C.sell;
+          const bw = (cw - 12) * Math.min(1, Math.abs(sc)); c.fillRect(x + 4, y + chh - 4, bw, 2);
+          c.font = `600 10px ${FONT}`; c.textAlign = 'left'; c.fillStyle = on ? '#ffffff' : '#aab6cc';
+          c.fillText(a.sym, x + 5, y + chh / 2 - 1);
+          if (cw > 70) { c.textAlign = 'right'; c.fillStyle = sc >= 0 ? C.buy : C.sell; c.font = `10px ${FONT}`; c.fillText((sc >= 0 ? '+' : '') + sc.toFixed(2), x + cw - 9, y + chh / 2 - 1); }
+        }
       }
 
-      // etykieta sygnału
+      // --- krzywe wejść ---
+      for (let k = 0; k < NI; k++) {
+        const v = st.sv[k], av = Math.abs(v), col = v >= 0 ? C.buy : C.sell, P = inCurve(k);
+        c.strokeStyle = hexA(col, 0.1 + av * 0.45 + st.hit[k] * 0.4); c.lineWidth = 0.7 + av * 1.3 + st.hit[k];
+        c.beginPath(); c.moveTo(P[0], P[1]); c.bezierCurveTo(P[2], P[3], P[4], P[5], P[6], P[7]); c.stroke();
+        // nowe impulsy: częstotliwość rośnie z |wskaźnika|
+        if (Math.random() < av * av * 3.2 * dt * (L.compact ? 0.7 : 1)) st.pulses.push({ k, u: 0, sp: rnd(0.45, 0.75) * (0.7 + av), col: v >= 0 ? 0 : 1, big: 0 });
+      }
+      c.globalCompositeOperation = 'lighter';
+      for (let q = st.pulses.length - 1; q >= 0; q--) {
+        const p = st.pulses[q]; p.u += p.sp * dt;
+        if (p.u >= 1) { st.hit[p.k] = Math.min(1, st.hit[p.k] + (p.big ? 0.3 : 0.12)); st.pulses.splice(q, 1); continue; }
+        if (p.u < 0) continue;
+        const P = inCurve(p.k), col = p.col ? C.sell : C.buy;
+        for (let t = 0; t < 5; t++) {
+          const u = p.u - t * 0.018; if (u < 0) break;
+          bez(P[0], P[1], P[2], P[3], P[4], P[5], P[6], P[7], u);
+          const r = (p.big ? 2.6 : 1.8) * (1 - t * 0.17);
+          c.fillStyle = hexA(t ? col : '#ffffff', (t ? 0.55 : 0.95) * (1 - t * 0.18)); c.beginPath(); c.arc(_x, _y, r, 0, TAU); c.fill();
+        }
+      }
+      if (st.pulses.length > 300) st.pulses.splice(0, st.pulses.length - 300);
+      c.globalCompositeOperation = 'source-over';
+
+      // --- krzywe wyjść ---
+      for (let s = 0; s < 2; s++) {
+        const P = outCurve(s), col = s ? C.sell : C.buy;
+        c.strokeStyle = hexA(col, 0.14 + st.oPulse[s] * 0.6); c.lineWidth = 1 + st.oPulse[s] * 2;
+        c.beginPath(); c.moveTo(P[0], P[1]); c.bezierCurveTo(P[2], P[3], P[4], P[5], P[6], P[7]); c.stroke();
+      }
+
+      // --- torus z cząstek ---
+      const { R0, r0 } = L, fl = st.flash, flc = st.flashSide ? C.sell : C.buy;
+      const glowB = clamp(0.25 + st.maxS * 0.6 + fl * 0.8, 0, 1.4);
+      let g = c.createRadialGradient(L.cx, L.cy, 0, L.cx, L.cy, R0 * 1.6);
+      g.addColorStop(0, hexA(fl > 0.05 ? flc : C.accent, 0.10 * glowB)); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.fillRect(L.cx - R0 * 1.6, L.cy - R0 * 1.6, R0 * 3.2, R0 * 3.2);
+      // fala sygnału w płaszczyźnie torusa
+      for (const r of st.ring) {
+        const e = r.t / 2; if (e >= 1) continue;
+        const rr = (R0 + r0) * (0.4 + e * 1.1);
+        c.strokeStyle = hexA(r.side ? C.sell : C.buy, 0.6 * (1 - e)); c.lineWidth = 2 * (1 - e) + 0.5;
+        c.beginPath();
+        for (let q = 0; q <= 64; q++) { const a = q / 64 * TAU; proj(Math.cos(a) * rr, Math.sin(a) * rr, 0); q ? c.lineTo(_x, _y) : c.moveTo(_x, _y); }
+        c.stroke();
+      }
+      const ce = Math.cos(L.el), se = Math.sin(L.el), dMax = (R0 + r0);
+      // rzut + przydział do kubełków (0–5: tło niebieskie wg głębi, 6–11: kupno, 12–17: sprzedaż)
+      for (let i = 0; i < NP; i++) {
+        const u = pu[i] + st.spin, cu = Math.cos(u), su = Math.sin(u);
+        const ring = R0 + r0 * pcv[i], X = ring * cu, Y = ring * su, Z = r0 * psv[i];
+        const sy = Y * se - Z * ce, d = Y * ce + Z * se, s = L.f / (L.f - d);
+        px[i] = L.cx + X * s; py[i] = L.cy + sy * s; ps[i] = s; pz[i] = d;
+        // sektor stały w przestrzeni
+        let a = (-Math.PI / 2 - u) % TAU; if (a < 0) a += TAU;
+        const sf = a / SEC, k = Math.min(NI - 1, sf | 0), fr = sf - k;
+        const edge = Math.sin(Math.PI * fr);
+        const v = st.sv[k];
+        let act = Math.min(1, Math.pow(Math.min(1, Math.abs(v) * 1.4), 1.1) + st.hit[k] * 0.5) * edge * (0.5 + 0.5 * pr[i]);
+        let col = v >= 0 ? 1 : 2;
+        if (fl * pr2[i] > act) { act = fl * pr2[i]; col = st.flashSide ? 2 : 1; }
+        pk[i] = k; pw[i] = act;
+        const depth = clamp((d / dMax + 1) / 2, 0, 1);
+        if (act > 0.3) pb[i] = col * 6 + Math.min(5, ((act - 0.3) / 0.7 * 6) | 0);
+        else pb[i] = Math.min(5, (depth * 6) | 0);
+      }
+      // kolce: zewnętrzna strona aktywnych sektorów (normalna powierzchni)
+      c.lineWidth = L.compact ? 0.8 : 1;
+      for (let col = 1; col <= 2; col++) {
+        c.strokeStyle = hexA(col === 1 ? C.buy : C.sell, 0.55);
+        c.beginPath();
+        for (let i = 0; i < NP; i++) {
+          const act = pw[i]; if (act < 0.35 || (pb[i] / 6 | 0) !== col || pr2[i] > act * 0.45 || pcv[i] < 0.1) continue;
+          const u = pu[i] + st.spin, cu = Math.cos(u), su = Math.sin(u);
+          const len = (L.compact ? 5 : 8) + (L.compact ? 14 : 26) * act * pr[i];
+          const nX = pcv[i] * cu, nY = pcv[i] * su, nZ = psv[i];
+          const ring = R0 + r0 * pcv[i];
+          proj(ring * cu + nX * len, ring * su + nY * len, r0 * psv[i] + nZ * len);
+          c.moveTo(px[i], py[i]); c.lineTo(_x, _y);
+        }
+        c.stroke();
+      }
+      // cząstki
+      const base = [BASE, C.buy, C.sell];
+      for (let b = 0; b < 18; b++) {
+        const grp = (b / 6) | 0, lv = b % 6;
+        const alpha = grp ? 0.55 + lv * 0.09 : 0.14 + lv * 0.15;
+        c.fillStyle = hexA(base[grp], alpha);
+        c.beginPath();
+        for (let i = 0; i < NP; i++) {
+          if (pb[i] !== b) continue;
+          const sz = (grp ? 1.6 : 0.9 + lv * 0.14) * ps[i] * (L.compact ? 0.9 : 1.1);
+          c.rect(px[i] - sz / 2, py[i] - sz / 2, sz, sz);
+        }
+        c.fill();
+      }
+      // podpis w środku torusa
+      {
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = `700 ${L.compact ? 11 : 13}px ${FONT}`; c.fillStyle = fa.color;
+        c.fillText(fa.sym, L.cx, L.cy - (L.compact ? 6 : 8));
+        c.font = `600 ${fs}px ${FONT}`; c.fillStyle = fsc >= 0 ? C.buy : C.sell;
+        c.fillText((fsc >= 0 ? '+' : '') + fsc.toFixed(2), L.cx, L.cy + (L.compact ? 7 : 9));
+      }
+
+      // --- karty wejść ---
+      const base0 = (fo * NI) * HN;
+      for (let k = 0; k < NI; k++) {
+        const cd = L.cards[k], v = st.ind[fo * NI + k], col = v >= 0 ? C.buy : C.sell, hk = st.hit[k];
+        roundRect(c, cd.x, cd.y, cd.w, cd.h, 4);
+        c.fillStyle = 'rgba(11,16,25,0.92)'; c.fill();
+        c.strokeStyle = hk > 0.05 ? hexA(col, 0.4 + hk * 0.6) : C.line; c.lineWidth = 1; c.stroke();
+        c.fillStyle = hexA(col, 0.35 + Math.abs(v) * 0.65); c.fillRect(cd.x + 1, cd.y + 4, 2, cd.h - 8);
+        const big = cd.h >= 34;
+        c.textBaseline = 'top'; c.textAlign = 'left';
+        c.font = `600 ${L.compact ? 9 : 10}px ${FONT}`; c.fillStyle = hk > 0.05 ? '#ffffff' : '#aab6cc';
+        c.fillText(L.compact || cd.w < 150 ? SHORT[k] : INDICATORS[k], cd.x + 7, cd.y + (big ? 4 : 3));
+        c.textAlign = 'right'; c.fillStyle = col; c.font = `600 ${L.compact ? 9 : 10}px ${FONT}`;
+        c.fillText((v >= 0 ? '+' : '') + v.toFixed(2), cd.x + cd.w - 5, cd.y + (big ? 4 : 3));
+        // przebieg (ostatnie ~1–2 min)
+        const sx = cd.x + 7, sw = cd.w - 12, sy0 = cd.y + (big ? 17 : 14), sh = cd.h - (big ? 21 : 16);
+        if (sh >= 6 && hLen > 1) {
+          const mid = sy0 + sh / 2;
+          c.strokeStyle = C.grid; c.setLineDash([2, 3]); c.beginPath(); c.moveTo(sx, mid); c.lineTo(sx + sw, mid); c.stroke(); c.setLineDash([]);
+          c.strokeStyle = col; c.lineWidth = 1.2; c.beginPath();
+          const off = base0 + k * HN;
+          for (let j = 0; j < hLen; j++) {
+            const idx = (hPos - hLen + j + HN) % HN, val = hist[off + idx];
+            const x = sx + sw * j / Math.max(1, hLen - 1), y = mid - val * sh / 2;
+            j ? c.lineTo(x, y) : c.moveTo(x, y);
+          }
+          c.stroke();
+        }
+      }
+
+      // --- wyjścia ---
+      for (let s = 0; s < 2; s++) {
+        const o = L.outs[s], p = st.oPulse[s], col = s ? C.sell : C.buy;
+        if (p > 0.02) { c.shadowColor = col; c.shadowBlur = 16 * p; }
+        roundRect(c, o.x, o.y, o.w, o.h, 5);
+        c.fillStyle = p > 0.02 ? hexA(col, 0.08 + p * 0.25) : 'rgba(11,16,25,0.92)'; c.fill();
+        c.shadowBlur = 0;
+        c.strokeStyle = hexA(col, 0.45 + p * 0.55); c.lineWidth = 1.2 + p; c.stroke();
+        c.fillStyle = col; c.textBaseline = 'middle';
+        if (L.compact) {
+          c.textAlign = 'center'; c.font = `800 11px ${FONT}`;
+          c.fillText(s ? '▼' : '▲', o.x + o.w / 2, o.y + 11);
+          c.font = `600 10px ${FONT}`; c.fillText(String(s ? S.stats.sell : S.stats.buy), o.x + o.w / 2, o.y + 26);
+        } else {
+          c.textAlign = 'left'; c.font = `800 12px ${FONT}`;
+          c.fillText((s ? '▼ SPRZEDAJ' : '▲ KUP'), o.x + 9, o.y + o.h / 2);
+          c.textAlign = 'right'; c.font = `600 11px ${FONT}`; c.fillStyle = C.ink;
+          c.fillText(`${s ? S.stats.sell : S.stats.buy} sygn.`, o.x + o.w - 8, o.y + o.h / 2);
+        }
+      }
+      // impulsy na wyjściach
+      c.globalCompositeOperation = 'lighter';
+      for (let q = st.outP.length - 1; q >= 0; q--) {
+        const p = st.outP[q]; p.u += dt * 1.3;
+        if (p.u >= 1) { st.outP.splice(q, 1); continue; }
+        if (p.u < 0) continue;
+        const P = outCurve(p.s); bez(P[0], P[1], P[2], P[3], P[4], P[5], P[6], P[7], p.u);
+        c.fillStyle = hexA(p.s ? C.sell : C.buy, 0.9); c.beginPath(); c.arc(_x, _y, 2.6, 0, TAU); c.fill();
+      }
+      c.globalCompositeOperation = 'source-over';
+
+      // --- ostatnie sygnały ---
+      if (!L.compact && L.list.h > 30) {
+        const li = L.list, rh = 30, n = Math.min(S.signals.length, Math.floor((li.h - 14) / (rh + 4)));
+        c.textAlign = 'left'; c.textBaseline = 'top'; c.font = `10px ${FONT}`; c.fillStyle = C.dim;
+        c.fillText('ostatnie sygnały', li.x, li.y);
+        for (let j = 0; j < n; j++) {
+          const sg = S.signals[j], y = li.y + 14 + j * (rh + 4), col = sg.side === 'BUY' ? C.buy : C.sell;
+          const hl = j === 0 ? st.fresh : 0;
+          roundRect(c, li.x, y, li.w, rh, 4);
+          c.fillStyle = hl > 0.02 ? hexA(col, 0.06 + hl * 0.2) : 'rgba(11,16,25,0.92)'; c.fill();
+          c.strokeStyle = hl > 0.02 ? hexA(col, 0.5 + hl * 0.5) : C.line; c.lineWidth = 1; c.stroke();
+          c.fillStyle = col; c.fillRect(li.x + 1, y + 4, 2, rh - 8);
+          c.textBaseline = 'top'; c.textAlign = 'left'; c.font = `700 10px ${FONT}`; c.fillStyle = col;
+          c.fillText(`${sg.side === 'BUY' ? '▲ KUP' : '▼ SPRZ'} ${sg.sym}`, li.x + 7, y + 4);
+          c.textAlign = 'right'; c.font = `600 10px ${FONT}`; c.fillStyle = C.ink;
+          c.fillText(fmtUsd(sg.price), li.x + li.w - 5, y + 4);
+          c.textAlign = 'left'; c.font = `9px ${FONT}`; c.fillStyle = C.dim;
+          c.fillText(UI.time(sg.time), li.x + 7, y + 17);
+          c.textAlign = 'right'; c.fillText(`pewność ${(sg.conf * 100).toFixed(0)}%`, li.x + li.w - 5, y + 17);
+        }
+        if (!n) { c.fillStyle = C.dim; c.font = `10px ${FONT}`; c.fillText('— czekam na sygnał —', li.x, li.y + 18); }
+      }
+
+      // --- opis i próg ---
+      c.textBaseline = 'top'; c.textAlign = 'center'; c.font = `10px ${FONT}`; c.fillStyle = C.dim;
+      const thr = live ? `Z120 ${(-fsc * STRAT.P.Z * 1.4).toFixed(2)} · KUP gdy < −${STRAT.P.Z}` : `score / próg ${S.threshold.toFixed(2)}`;
+      c.fillText(`${S.focus ? 'fokus · wybrana spółka' : 'fokus · max |score|'} · ${thr}`, L.cx, L.top + 2);
+      if (!L.compact) {
+        c.textBaseline = 'bottom';
+        c.fillText('impulsy = siła wskaźnika · kolor = kierunek · kolce torusa = aktywny wkład do decyzji', L.cx, h - 5);
+      }
+
+      // --- etykieta sygnału ---
       if (st.label) {
         const sg = st.label, e = st.labelT;
         const alpha = e < 0.25 ? e / 0.25 : e > 3.8 ? Math.max(0, 1 - (e - 3.8) / 0.8) : 1;
@@ -378,20 +385,19 @@
         const l2 = `pewność ${(sg.conf * 100).toFixed(0)}% · ${sg.reasons.slice(0, 2).map(r => r.name).join(', ')}`;
         c.font = `800 ${L.compact ? 11 : 13}px ${FONT}`; const w1 = c.measureText(l1).width;
         c.font = `${L.compact ? 10 : 11}px ${FONT}`; const w2 = c.measureText(l2).width;
-        const bw2 = Math.min(w - 16, Math.max(w1, w2) + 26), bh = L.compact ? 38 : 46;
-        const bx2 = cx - bw2 / 2;
-        const by = L.compact ? h - bh - 6 : cy + rc * 0.98;
+        const cw2 = L.compact ? w - L.lw - 8 : w - L.lw - L.rw - 20;
+        const bw2 = Math.min(cw2, Math.max(w1, w2) + 26), bh = L.compact ? 38 : 46;
+        const lx = L.compact ? L.lw + 4 + (cw2 - bw2) / 2 + bw2 / 2 : L.cx;
+        const bx2 = lx - bw2 / 2, by = Math.min(h - bh - (L.compact ? 4 : 20), L.cy + (R0 + r0) * 0.75);
         c.globalAlpha = alpha;
         const lift = (1 - Math.min(1, e / 0.35)) * 8;
         roundRect(c, bx2, by + lift, bw2, bh, 7);
-        c.fillStyle = 'rgba(8,11,19,0.88)'; c.fill();
+        c.fillStyle = 'rgba(8,11,19,0.9)'; c.fill();
         c.strokeStyle = col; c.lineWidth = 1.4; c.stroke();
-        c.fillStyle = hexA(col, 0.9); c.fillRect(bx2, by + lift + 8, 3, bh - 16);
-        // pasek czasu życia
         c.fillStyle = hexA(col, 0.6); c.fillRect(bx2 + 8, by + lift + bh - 4, (bw2 - 16) * Math.max(0, 1 - e / 4.6), 1.5);
         c.textAlign = 'center'; c.textBaseline = 'top';
-        c.font = `800 ${L.compact ? 11 : 13}px ${FONT}`; c.fillStyle = col; c.fillText(l1, cx, by + lift + (L.compact ? 5 : 7));
-        c.font = `${L.compact ? 10 : 11}px ${FONT}`; c.fillStyle = C.ink; c.fillText(l2, cx, by + lift + (L.compact ? 21 : 26));
+        c.font = `800 ${L.compact ? 11 : 13}px ${FONT}`; c.fillStyle = col; c.fillText(l1, lx, by + lift + (L.compact ? 5 : 7));
+        c.font = `${L.compact ? 10 : 11}px ${FONT}`; c.fillStyle = C.ink; c.fillText(l2, lx, by + lift + (L.compact ? 21 : 26));
         c.globalAlpha = 1;
       }
     }

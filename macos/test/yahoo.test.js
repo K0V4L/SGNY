@@ -9,7 +9,7 @@ const { newer } = (() => { try { return require('../updater'); } catch { return 
 function page(extra = {}) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, Intl, Date, Math, Promise, window: {}, ...extra });
   const web = path.join(__dirname, '..', '..', 'web');
-  vm.runInContext(['core.js', 'market.js', 'live.js'].map(f => fs.readFileSync(path.join(web, f), 'utf8')).join('\n') +
+  vm.runInContext(['core.js', 'market.js', 'strategy.js', 'live.js'].map(f => fs.readFileSync(path.join(web, f), 'utf8')).join('\n') +
     '\n;globalThis.SIM=SIM;globalThis.MARKET=MARKET;globalThis.SOURCES=SOURCES;globalThis.SYMBOLS=SYMBOLS;', ctx);
   return ctx;
 }
@@ -54,9 +54,9 @@ test('feed Yahoo: notowania → ceny, wskaźniki i sygnał tylko przy świeżym 
   ctx.SIM.step();
   const a = ctx.SIM.asset('AAPL');
   assert.equal(a.price, 100); assert.ok(a.book.bids.length === 20 && a.book.bids[0][0] < a.book.asks[0][0]);
-  // rosnące notowania → dodatni score
+  // rosnące notowania → dodatni momentum (score na żywo liczy teraz strategia, web/strategy.js)
   for (let i = 1; i <= 40; i++) { sink(round(100 + i * 0.3)); ctx.SIM.step(); }
-  assert.ok(a.score > 0, 'score ' + a.score);
+  assert.ok(a.ind.Momentum > 0, 'momentum ' + a.ind.Momentum);
   assert.ok(a.ind['Imbalans OB'] > 0);
   // bez nowych notowań nie ma świeżości → brak nowych sygnałów
   const before = ctx.SIM.stats.signals;

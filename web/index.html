@@ -182,7 +182,15 @@ html.fit,html.fit body{overflow-y:hidden}
       if(tries.length){const app=!!window.sgData, errs=tries.map(k=>SOURCES[k].feed.error?SOURCES[k].feed.label+': '+SOURCES[k].feed.error:'').filter(Boolean).join(' · ');
         sub.textContent=app?'dane symulowane · brak odpowiedzi ze źródła danych':'dane symulowane · notowania działają tylko w aplikacji macOS';
         note.textContent=app?`Nie udało się pobrać notowań${errs?' ('+errs+')':''} — sprawdź internet, klucze API (menu Dane → Klucze API) albo wybierz inne źródło. Do tego czasu działa symulacja.`
-          :'Yahoo Finance nie pozwala na zapytania ze zwykłej przeglądarki, więc ten widok pokazuje symulację. Notowania pobiera aplikacja macOS (proces główny Electron).';}
+          :'Yahoo Finance nie pozwala na zapytania ze zwykłej przeglądarki, więc ten widok pokazuje symulację. Notowania pobiera aplikacja macOS (proces główny Electron).';
+        // symulacja zastępcza (źródło nie odpowiedziało przy starcie): ponawiaj co 30 s i wróć do notowań, gdy tylko źródło odpowie
+        if(app){let busy=false; const retry=async()=>{if(busy)return; busy=true;
+          for(const k of tries){if(await SOURCES[k].feed.start(8000)){location.reload();return}}
+          sub.textContent='dane symulowane · ponawiam połączenie ze źródłem co 30 s'; busy=false};
+          sub.textContent='dane symulowane · ponawiam połączenie ze źródłem co 30 s'; setInterval(retry,30000);}}
+      else if(window.sgData){ // symulacja wybrana ręcznie: przypomnij, że rynek jest otwarty
+        const hint=()=>{if(MARKET.calc(Date.now()).state==='REGULAR')note.textContent='Rynek jest otwarty, a wybrane źródło to Symulacja. Notowania na żywo włączysz w menu Dane → Auto (pierwsze działające) albo przełącznikiem źródła u góry.'};
+        hint(); setInterval(hint,60000);}
     }
     SIM.run(); draw(); tape(); Panels.start();
     if(used)setInterval(()=>WATCH.remember(SIM.assets),60000);

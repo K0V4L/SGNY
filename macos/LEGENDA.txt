@@ -78,6 +78,11 @@ TAŚMA (pasek przewijany pod nagłówkiem)
 ------------------------------------------------------------
 1. PORTFEL · PnL
 ------------------------------------------------------------
+• Z kluczami Alpaca (⌘K) panel pokazuje PRAWDZIWY stan konta Alpaca (papierowego lub na żywo,
+  zależnie od menu Handel), odświeżany co 15 s: duża liczba = kapitał konta, obok wynik dnia
+  (względem wczorajszego zamknięcia), dalej GOTÓWKA, SIŁA NABYW., POZYCJE i godzina odczytu.
+  Krzywa kapitału zbiera odczyty konta od uruchomienia aplikacji; linia „start” = kapitał z wczoraj.
+• Bez kluczy Alpaca panel pokazuje portfel symulacji w aplikacji (start 100 000 USD):
 • Duży licznik – zysk/strata sesji w dolarach i procentach (zielony zysk, czerwony strata).
 • Statystyki: KAPITAŁ, ZREALIZ. (zysk z zamkniętych pozycji), SKUTECZN., TRANSAKCJE,
   ŚR. CZAS (średni czas trzymania pozycji), KUP/SPRZ (proporcja sygnałów).

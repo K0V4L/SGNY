@@ -6,7 +6,8 @@ Kolory w całej aplikacji: zielony = kupno / wzrost / zysk, czerwony = sprzedaż
 fioletowy = model i elementy wybrane, żółty = bieżąca cena i ostrzeżenia.
 
 UWAGA: sygnały i transakcje są PAPIEROWE (bez prawdziwych zleceń). To podgląd działania
-aplikacji, a nie porada inwestycyjna. Notowania mogą być opóźnione (EODHD i Stooq o 15–20 min).
+aplikacji, a nie porada inwestycyjna. Notowania mogą być opóźnione (EODHD i Stooq o 15–20 min, Alpaca
+za darmo podaje tylko transakcje z giełdy IEX).
 
 
 ------------------------------------------------------------
@@ -206,4 +207,7 @@ OBSŁUGA OKIEN
   ⌥⌘F dopasuj okno do ekranu, ⌥⌘H dopasuj panele do wysokości okna.
 • Menu Dane: źródło danych, odświeżanie, ⌘E spółki do śledzenia, ⌘K klucze API i limity,
   ⇧⌘R pobierz notowania teraz.
+• Menu Handel: ⌘T okno „Konto Alpaca” (kapitał, pozycje, zlecenia, nowe zlecenie) oraz wybór
+  konta: papierowe (domyślne, wirtualne pieniądze) albo na żywo (każde zlecenie potwierdzasz).
+  Panele z sygnałami nie składają zleceń same — zlecenie w Alpaca zawsze składasz ręcznie.
 • Menu Sygnały: powiadomienia systemowe o sygnałach i ich minimalna pewność.

@@ -1,4 +1,4 @@
-/* ===== ŹRÓDŁA DANYCH: Yahoo Finance, Twelve Data, EODHD, Stooq (przez proces główny Electron) i symulacja =====
+/* ===== ŹRÓDŁA DANYCH: Yahoo Finance, Alpaca, Twelve Data, EODHD, Stooq (przez proces główny Electron) i symulacja =====
    Żaden z dostawców nie daje darmowego strumienia na żywo, więc proces główny (macos/feed.js + macos/providers/)
    odpytuje notowania co kilka sekund (dostawcy z limitami rzadziej) i wysyła je do strony przez preload:
      window.sgData.start(symbole, dostawca) → Promise<Runda>  uruchamia odpytywanie, zwraca pierwszą rundę
@@ -118,6 +118,7 @@ function makeRemoteFeed(id,label){
 const SOURCES={
   auto:{label:'Auto (pierwsze działające)'},
   yahoo:{label:'Yahoo Finance · notowania',feed:makeRemoteFeed('yahoo','Yahoo Finance')},
+  alpaca:{label:'Alpaca · IEX, klucz API',feed:makeRemoteFeed('alpaca','Alpaca')},
   twelvedata:{label:'Twelve Data · klucz API',feed:makeRemoteFeed('twelvedata','Twelve Data')},
   eodhd:{label:'EODHD · klucz API',feed:makeRemoteFeed('eodhd','EODHD')},
   stooq:{label:'Stooq.pl · CSV',feed:makeRemoteFeed('stooq','Stooq')},

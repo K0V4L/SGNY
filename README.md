@@ -6,10 +6,12 @@ Animowany dashboard pokazujący, co robi aplikacja monitorująca akcje spółek 
   | Źródło | Klucz | Notowania | Historia | Limity (darmowy plan) |
   |---|---|---|---|---|
   | Yahoo Finance ([yahoo-finance2](https://github.com/gadicc/yahoo-finance2) 4.x) | nie | co 5 s (2–30 s) | 1m–1wk | brak jawnych |
+  | [Alpaca](https://docs.alpaca.markets/docs/about-market-data-api) | tak (Key ID + Secret) | `/v2/stocks/snapshots` IEX, jedno zapytanie dla wszystkich | `/v2/stocks/{s}/bars` 1m–1wk | 200 zapytań/min |
   | [Twelve Data](https://twelvedata.com/docs) | tak | `/quote` (z ceną pozasesyjną) | `/time_series` 1m–1wk | 800 kredytów/dzień, 8/min, 1 kredyt na symbol |
   | [EODHD](https://eodhd.com/financial-apis/) | tak | `/real-time`, opóźnienie 15–20 min | `/intraday` 1m/5m/1h, `/eod` 1d/1wk | ok. 20 wywołań/dzień, 1 na ticker, intraday 5 |
   | Stooq.pl (CSV) | tak, od 2026 (`apikey`) | `/q/l/` jedno zapytanie dla wszystkich | `/q/d/l/` tylko 1d/1wk | limity IP, najwyżej 2 zapytania/min |
-  Klucze i limity ustawia się w **Dane → Klucze API i limity…** (⌘K); są szyfrowane w pęku kluczy macOS. Odstęp odpytywania dostawców z limitami wynika z budżetu (dzienny limit rozłożony na 6,5 h sesji z 20% zapasu na historię), a poza sesją czekają do otwarcia. Historia, której dostawca nie ma (albo gdy kończy się limit), przychodzi z Yahoo i panel to pokazuje. Historia startowa i wyszukiwarka spółek korzystają z Yahoo (Twelve Data ma własną darmową wyszukiwarkę), żeby nie zużywać limitów. Tryb **Auto** próbuje po kolei: Yahoo, Twelve Data, EODHD, Stooq, symulacja.
+  Klucze i limity ustawia się w **Dane → Klucze API i limity…** (⌘K); są szyfrowane w pęku kluczy macOS. Odstęp odpytywania dostawców z limitami wynika z budżetu (dzienny limit rozłożony na 6,5 h sesji z 20% zapasu na historię), a poza sesją czekają do otwarcia. Historia, której dostawca nie ma (albo gdy kończy się limit), przychodzi z Yahoo i panel to pokazuje. Historia startowa i wyszukiwarka spółek korzystają z Yahoo (Twelve Data ma własną darmową wyszukiwarkę), żeby nie zużywać limitów. Tryb **Auto** próbuje po kolei: Yahoo, Alpaca, Twelve Data, EODHD, Stooq, symulacja.
+- **Handel przez Alpaca** (menu **Handel → Konto Alpaca…**, ⌘T): stan konta, pozycje, ostatnie zlecenia, nowe zlecenie (rynkowe lub z limitem, akcje lub kwota USD, ułamki akcji, DAY/GTC, opcjonalnie poza sesją), anulowanie zleceń i zamykanie pozycji. Domyślnie **konto papierowe** (wirtualne pieniądze); przełączenie na konto na żywo wymaga potwierdzenia, a każde zlecenie na żywo potwierdza okno systemowe. Konto papierowe i na żywo mają osobne pary kluczy (⌘K). Zapytania do Alpaki (`macos/broker/alpaca.js`) wykonuje tylko proces główny; okno konta (`macos/broker.html`) dostaje wyłącznie dane przez `preload-broker.js`. Sygnały aplikacji **nie** składają zleceń automatycznie.
 - **Stan rynku** w nagłówku: otwarty / przed sesją / po sesji / zamknięty, z odliczaniem do otwarcia lub zamknięcia. Stan bierze się z `marketState` Yahoo, odliczanie z kalendarza NYSE (`MARKET` w `web/live.js`, święta 2026–2027). Poza sesją ceny stoją i nie powstają nowe sygnały. W handlu pozasesyjnym używana jest cena pre/post-market, jeśli jest nowsza.
 - **Wykres historyczny** ze świec Yahoo (`chart`): 1m, 5m, 15m, 1h, 1d, 1wk, EMA20/50, zoom, sygnały sesji.
 - **Własna lista spółek**: przycisk **Spółki** w górnym pasku albo menu **Dane → Spółki do śledzenia…** (⌘E). Wyszukiwarka Yahoo (akcje i ETF-y), od 3 do 12 pozycji, kolejność strzałkami (pierwsza spółka jest domyślna w panelach). Lista jest zapisana w `localStorage` (`sg-symbols-v1`); zapis zaczyna nową sesję papierową. Domyślnie: AAPL, MSFT, NVDA, TSLA, AMZN, META.
@@ -32,7 +34,8 @@ Opis każdego okna (co pokazuje i jak to czytać) jest w [`macos/LEGENDA.txt`](m
 | `web/index.html` | układ strony, nagłówek ze stanem rynku, start (wybór źródła) |
 | `macos/main.js` | aplikacja Electron: menu Dane / Sygnały / Widok / Aktualizacje, powiadomienia |
 | `macos/feed.js` | odpytywanie notowań, budżet zapytań, pamięć podręczna historii, zapas z Yahoo |
-| `macos/providers/*.js` | dostawcy: Yahoo (tryb testowy `SG_YAHOO_MOCK=1`), Twelve Data, EODHD, Stooq |
+| `macos/providers/*.js` | dostawcy: Yahoo (tryb testowy `SG_YAHOO_MOCK=1`), Alpaca, Twelve Data, EODHD, Stooq |
+| `macos/broker/alpaca.js`, `macos/broker.*`, `macos/preload-broker.js` | konto maklerskie Alpaca (papierowe / na żywo) i okno „Konto Alpaca” |
 | `macos/keys.html` | okno kluczy API i limitów |
 | `web/market.js` | kalendarz NYSE, wspólny dla strony i procesu głównego |
 | `macos/updater.js` | aktualizacje z GitHub Releases |

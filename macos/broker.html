@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Konto Alpaca</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>body{margin:0;padding:16px 18px;background:#0c1019;color:#d7e0ef;font:13px/1.45 -apple-system,system-ui,sans-serif}
+h1{font-size:15px;margin:0}h2{font-size:13px;margin:16px 0 6px;color:#aab6cc}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{font:700 11px ui-monospace,Menlo,monospace;padding:4px 8px;border-radius:6px;letter-spacing:.04em}
+.badge.paper{background:#37e2a622;color:#37e2a6;border:1px solid #37e2a666}.badge.live{background:#ff5d7326;color:#ff5d73;border:1px solid #ff5d73}
+.sp{margin-left:auto}.dim{color:#8391a8;font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:12px}
+.kpi{background:#111827;border:1px solid #1f2a3e;border-radius:9px;padding:8px 10px}.kpi span{display:block;color:#8391a8;font-size:11px}.kpi b{font:600 15px ui-monospace,Menlo,monospace}
+.up{color:#37e2a6}.dn{color:#ff5d73}
+form{background:#111827;border:1px solid #1f2a3e;border-radius:9px;padding:10px 12px;display:grid;grid-template-columns:repeat(6,auto);gap:8px 12px;align-items:end}
+label{display:block;color:#8391a8;font-size:11px;margin-bottom:3px}
+input,select{box-sizing:border-box;font:13px ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:7px;border:1px solid #243047;background:#0c1019;color:#d7e0ef;width:100%}
+.seg{display:inline-flex;border:1px solid #243047;border-radius:7px;overflow:hidden}.seg button{border:0;border-radius:0;padding:6px 12px;background:#0c1019}
+.seg button.on.buy{background:#37e2a6;color:#07090f}.seg button.on.sell{background:#ff5d73;color:#07090f}.seg button.on{background:#8f7bff;color:#07090f}
+button{font:600 12px -apple-system,system-ui;padding:6px 12px;border-radius:7px;border:1px solid #243047;background:#111827;color:#d7e0ef;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button.go{grid-column:span 2;padding:8px 12px;font-size:13px}button.go.buy{background:#37e2a6;border-color:#37e2a6;color:#07090f}button.go.sell{background:#ff5d73;border-color:#ff5d73;color:#07090f}
+.est{grid-column:1/-1;color:#8391a8;font-size:12px;min-height:16px}
+.chk{display:flex;gap:6px;align-items:center;color:#aab6cc;font-size:12px}.chk input{width:auto}
+table{width:100%;border-collapse:collapse;font:12px ui-monospace,Menlo,monospace}th{text-align:left;color:#8391a8;font-weight:500;padding:4px 6px;border-bottom:1px solid #1f2a3e}
+td{padding:5px 6px;border-bottom:1px solid #161f30}td.r,th.r{text-align:right}td button{padding:2px 8px;font-size:11px}
+.empty{color:#6c7a93;padding:8px 6px}
+#msg{min-height:18px;margin-top:10px;font-size:12px;color:#aab6cc}#msg.err{color:#ff5d73}#msg.ok{color:#37e2a6}
+.setup{background:#111827;border:1px dashed #8f7bff;border-radius:9px;padding:12px 14px;margin-top:12px}.setup ol{margin:6px 0 10px;padding-left:20px}
+[hidden]{display:none!important}</style></head>
+<body>
+<div class="top"><h1>Konto Alpaca</h1><span id="mode" class="badge paper">PAPIEROWE</span><span id="acct" class="dim"></span>
+  <span class="sp dim" id="clock"></span>
+  <div class="seg" title="Tryb konta"><button id="m-paper">Papierowe</button><button id="m-live">Na żywo</button></div>
+  <button id="refresh">Odśwież</button></div>
+<div id="setup" class="setup" hidden><b>Brak kluczy Alpaca dla tego trybu.</b>
+  <ol><li>Załóż darmowe konto na alpaca.markets (konto papierowe nie wymaga wpłaty).</li>
+  <li>W panelu Alpaca wybierz u góry konto <i>Paper</i>, potem „API Keys” → „Generate New Keys”.</li>
+  <li>Wklej Key ID i Secret w oknie Klucze API.</li></ol>
+  <button id="openKeys">Otwórz Klucze API</button></div>
+<div id="main" hidden>
+<div class="kpis"><div class="kpi"><span>Kapitał</span><b id="k-eq">—</b></div><div class="kpi"><span>Zmiana dziś</span><b id="k-day">—</b></div>
+  <div class="kpi"><span>Gotówka</span><b id="k-cash">—</b></div><div class="kpi"><span>Siła nabywcza</span><b id="k-bp">—</b></div><div class="kpi"><span>Pozycje</span><b id="k-pos">—</b></div></div>
+<h2>Nowe zlecenie</h2>
+<form id="f" autocomplete="off">
+  <div><label for="sym">Spółka</label><input id="sym" list="sym-list" maxlength="10" spellcheck="false" placeholder="AAPL"><datalist id="sym-list"></datalist></div>
+  <div><label>Strona</label><div class="seg"><button type="button" id="buy" class="buy on">Kup</button><button type="button" id="sell" class="sell">Sprzedaj</button></div></div>
+  <div><label for="by">Ilość jako</label><select id="by"><option value="qty">akcje</option><option value="notional">kwota USD</option></select></div>
+  <div><label for="qty" id="qty-l">Liczba akcji</label><input id="qty" type="number" min="0" step="any" value="1"></div>
+  <div><label for="type">Typ</label><select id="type"><option value="market">rynkowe</option><option value="limit">z limitem ceny</option></select></div>
+  <div><label for="limit">Limit (USD)</label><input id="limit" type="number" min="0" step="0.01" disabled></div>
+  <div><label for="tif">Ważność</label><select id="tif"><option value="day">do końca dnia</option><option value="gtc">do odwołania (GTC)</option></select></div>
+  <div class="chk" style="grid-column:span 3"><input id="ext" type="checkbox" disabled><label for="ext" style="margin:0">także poza sesją (tylko zlecenia z limitem)</label></div>
+  <button class="go buy" id="go" type="submit">Kup</button>
+  <div class="est" id="est"></div>
+</form>
+<h2>Pozycje</h2><table><thead><tr><th>Spółka</th><th class="r">Ilość</th><th class="r">Śr. cena</th><th class="r">Cena</th><th class="r">Wartość</th><th class="r">Zysk/strata</th><th></th></tr></thead><tbody id="pos"></tbody></table>
+<h2>Zlecenia</h2><table><thead><tr><th>Czas</th><th>Spółka</th><th>Strona</th><th class="r">Ilość</th><th>Typ</th><th class="r">Wykonano</th><th>Status</th><th></th></tr></thead><tbody id="ord"></tbody></table>
+</div>
+<div id="msg"></div>
+<script src="broker.js"></script></body></html>

@@ -29,7 +29,9 @@ W aplikacji:
   trzeba potwierdzić.
 - Menu „Sygnały”: powiadomienia systemowe macOS o sygnałach KUP/SPRZEDAJ (maks. 1 na 20 s) i próg pewności.
 - Cmd+R przeładowuje, Cmd +/− zmienia powiększenie, Ctrl+Cmd+F pełny ekran.
-- Sygnały i transakcje w panelach są papierowe — aplikacja sama nie składa zleceń; zlecenia w Alpaca składasz ręcznie. To nie jest porada inwestycyjna.
+- Handel → „Automatyczne zlecenia z sygnałów” (⇧⌘T): sygnały same składają zlecenia, ale TYLKO na koncie
+  papierowym Alpaca i tylko w trakcie sesji. Kwotę, limit pozycji, próg pewności i dzienny limit ustawisz w menu Handel.
+- Transakcje w panelach są papierowe (symulacja w aplikacji). To nie jest porada inwestycyjna.
 
 Budowa ze źródeł (na Macu, wymaga Node.js 22+ — yahoo-finance2 4.x):
    npm install

@@ -41,12 +41,14 @@ function render(s) {
     cell(tr, '').appendChild(b);
     if (p.price) prices[p.sym] = p.price;
   }
+  renderAuto(s.auto || {});
   const ord = $('ord'); ord.textContent = '';
   if (!s.orders.length) { const tr = ord.insertRow(); const td = cell(tr, 'Brak zleceń.', 'empty'); td.colSpan = 8; }
   for (const o of s.orders) {
     const tr = ord.insertRow();
     cell(tr, new Date(o.created).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
-    cell(tr, o.sym); cell(tr, o.side === 'buy' ? 'kupno' : 'sprzedaż', o.side === 'buy' ? 'up' : 'dn');
+    const sc = cell(tr, o.sym); if (o.auto) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'AUTO'; t.title = 'złożone przez automat'; sc.appendChild(t); }
+    cell(tr, o.side === 'buy' ? 'kupno' : 'sprzedaż', o.side === 'buy' ? 'up' : 'dn');
     cell(tr, o.qty !== null ? qtyTxt(o.qty) : money(o.notional), 'r');
     cell(tr, (o.type === 'limit' ? 'limit ' + money(o.limit) : o.type === 'market' ? 'rynkowe' : o.type) + ' · ' + o.tif.toUpperCase());
     cell(tr, o.filled ? `${qtyTxt(o.filled)} @ ${money(o.avgFill)}` : '—', 'r');
@@ -57,6 +59,19 @@ function render(s) {
   est();
 }
 
+function renderAuto(a) {
+  const paper = mode === 'paper', on = !!a.on;
+  $('auto').className = 'auto' + (on ? ' on' : ''); $('auto-sw').className = 'sw' + (on ? ' on' : ''); $('auto-sw').disabled = !paper;
+  $('auto-t').textContent = !paper ? 'Automat działa tylko na koncie papierowym' : on ? 'Automat włączony — sygnały składają zlecenia' : 'Automat wyłączony';
+  $('auto-d').textContent = paper ? `KUP: $${a.usd} (do $${a.maxPerSym} w spółce) · SPRZEDAJ: zamknięcie pozycji · pewność od ${Math.round((a.minConf || 0) * 100)}% · dziś ${a.today && a.today.count || 0}/${a.maxPerDay} zleceń · ustawienia: menu Handel` : '';
+  const log = a.log || [], tb = $('autolog'); $('autolog-w').hidden = !log.length; tb.textContent = '';
+  for (const e of log) {
+    const tr = tb.insertRow();
+    cell(tr, new Date(e.t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })); cell(tr, e.sym);
+    cell(tr, (e.side === 'BUY' ? 'KUP' : 'SPRZEDAJ') + (e.conf ? ' ' + Math.round(e.conf * 100) + '%' : ''), e.side === 'BUY' ? 'up' : 'dn');
+    cell(tr, e.action === 'buy' ? `zakup za ${money(+e.order.notional)}` : e.action === 'close' ? 'zamknięcie pozycji' : 'błąd: ' + e.why, e.action === 'error' ? 'dn' : '');
+  }
+}
 async function refresh(quiet) {
   if (busy) return;
   if (!quiet) msg('Pobieram dane konta…');
@@ -114,6 +129,7 @@ $('f').onsubmit = async e => {
 };
 $('refresh').onclick = () => { refresh(); symbols(); };
 $('openKeys').onclick = () => window.broker.keys();
+$('auto-sw').onclick = async () => { await window.broker.auto(!$('auto-sw').classList.contains('on')); refresh(true); };
 $('m-paper').onclick = () => window.broker.mode('paper');
 $('m-live').onclick = () => window.broker.mode('live');
 window.broker.onChanged(() => refresh());

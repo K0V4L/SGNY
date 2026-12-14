@@ -45,7 +45,7 @@ const position = p => ({
 const order = o => ({
   id: o.id, sym: String(o.symbol).replace(/\./g, '-'), side: o.side, type: o.type, tif: o.time_in_force,
   qty: n(o.qty), notional: n(o.notional), filled: n(o.filled_qty), limit: n(o.limit_price), avgFill: n(o.filled_avg_price),
-  status: o.status, created: o.created_at, filledAt: o.filled_at, ext: !!o.extended_hours
+  status: o.status, created: o.created_at, filledAt: o.filled_at, ext: !!o.extended_hours, auto: /^sg-auto-/.test(o.client_order_id || '')
 });
 
 // sprawdzenie i ułożenie zlecenia z formularza — nic, czego tu nie ma, nie trafi do Alpaki
@@ -56,7 +56,7 @@ function buildOrder(f) {
   const side = f.side === 'sell' ? 'sell' : f.side === 'buy' ? 'buy' : null;
   if (!side) throw new AlpacaError('wybierz kupno lub sprzedaż');
   const type = f.type === 'limit' ? 'limit' : 'market';
-  const o = { symbol: sym.replace(/-/g, '.'), side, type, time_in_force: f.tif === 'gtc' ? 'gtc' : 'day', client_order_id: 'sg-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
+  const o = { symbol: sym.replace(/-/g, '.'), side, type, time_in_force: f.tif === 'gtc' ? 'gtc' : 'day', client_order_id: (f.auto ? 'sg-auto-' : 'sg-') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
   const qty = Number(f.qty), notional = Number(f.notional);
   if (f.by === 'notional') {
     if (!(notional >= 1) || notional > 1e7) throw new AlpacaError('kwota musi wynosić co najmniej 1 USD');

@@ -58,7 +58,18 @@ ipcMain.handle('sg:keys:open', (e, url) => { if (/^https:\/\/(eodhd\.com|twelved
 let win;
 function load() { win.loadFile(path.join(__dirname, 'app', 'index.html'), { hash: cfg.source }); }
 
-function setSource(id) { cfg.source = id; save(); load(); buildMenu(); }
+// Przejście na symulację przeładowuje stronę i czyści dane bieżącej sesji z pamięci — najpierw pytamy.
+const SIM_MSG = 'Przejść na symulację?';
+const SIM_DETAIL = 'Sygnały, transakcje papierowe, PnL i świece z bieżącej sesji (trzymane w pamięci) zostaną wyczyszczone.\n\nNic nie zniknie z: układu okien, listy spółek, kluczy API, ustawień ani konta Alpaca (pozycje i zlecenia są u brokera). Automat nie składa zleceń z symulacji.';
+function confirmSim() {
+  return dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Przejdź do symulacji', 'Zostań przy notowaniach'], defaultId: 1, cancelId: 1, message: SIM_MSG, detail: SIM_DETAIL }) === 0;
+}
+ipcMain.on('sg:confirm-sim', e => { e.returnValue = confirmSim(); });
+
+function setSource(id) {
+  if (id === 'symulacja' && cfg.source !== 'symulacja' && !confirmSim()) { buildMenu(); return; }
+  cfg.source = id; save(); load(); buildMenu();
+}
 
 // Powiadomienia systemowe o sygnałach (max 1 na 20 s, tylko pewność >= minConf)
 const HOOK = `(()=>{ if(window.__sgHook) return; window.__sgHook=1; let last=0;

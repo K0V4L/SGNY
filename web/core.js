@@ -44,9 +44,10 @@ const NAMES=Object.fromEntries(WATCH.list.map(x=>[x.sym,x.name]));
 const SYMBOLS_SEED=Object.fromEntries(WATCH.list.map(x=>[x.sym,x.px||100]));
 SYMBOLS.forEach((s,i)=>C.asset[s]=WATCH.PALETTE[i%WATCH.PALETTE.length]);
 
-const INDICATORS=['RSI','MACD','Momentum','Z-score','Wolumen','Imbalans OB','Przepływ','Trend'];
-
-const WEIGHTS={RSI:0.12,MACD:0.16,Momentum:0.18,'Z-score':0.2,Wolumen:0.08,'Imbalans OB':0.14,'Przepływ':0.08,Trend:0.04};
+// 8 wejść strategii value investing (web/value.js): 6 filarów analizy fundamentalnej, margines bezpieczeństwa, spadek od szczytu 52 tyg. (kontrarianizm)
+const INDICATORS=['C/Z','C/WK','FCF','Zadłużenie','ROE','Fosa','Margines','Od szczytu'];
+// udział w ocenie do paneli (a.score): margines 55%, jakość (6 filarów) 45%; spadek od szczytu tylko porządkuje ranking
+const WEIGHTS={'C/Z':0.075,'C/WK':0.075,FCF:0.075,'Zadłużenie':0.075,ROE:0.075,Fosa:0.075,Margines:0.55,'Od szczytu':0};
 const SIM = (()=>{
   const H=900; // długość historii (ticków)
   const seeds=SYMBOLS_SEED; // ceny startowe symulacji (realne ceny przychodzą z Yahoo)
@@ -81,7 +82,7 @@ const SIM = (()=>{
 
   function buildBook(a){
     const tick=a.price*0.00012, bids=[],asks=[];
-    const imb=a.ind['Imbalans OB'];
+    const imb=a.imb||0;
     for(let i=1;i<=20;i++){
       bids.push([a.price-i*tick, Math.max(0.05,(rnd(0.4,1.6)+i*0.08)*(1+imb*0.6))]);
       asks.push([a.price+i*tick, Math.max(0.05,(rnd(0.4,1.6)+i*0.08)*(1-imb*0.6))]);
@@ -98,7 +99,6 @@ const SIM = (()=>{
       const shock=Math.random()<0.01?gauss()*a.vol*6:0;
       const prev=a.price;
       a.price*=1+a.drift+gauss()*a.vol+shock;
-      a.fair+= (a.price-a.fair)*0.04 + a.price*gauss()*a.vol*0.3;
       a.hist.push(a.price); a.hist.shift();
       a.fairHist.push(a.fair); a.fairHist.shift();
       const v=Math.abs(a.price/prev-1)/a.vol*0.4+rnd(0.1,0.6); a.volHist.push(v); a.volHist.shift();
@@ -110,33 +110,25 @@ const SIM = (()=>{
       const bin=Math.round(a.price/(a.price*0.0004))*(a.price*0.0004);
       const key=bin.toPrecision(7); a.profile.set(key,(a.profile.get(key)||0)+v);
       if(a.profile.size>400){const k=a.profile.keys().next().value;a.profile.delete(k)}
-      // wskaźniki (random walk z korelacją do odchylenia od fair)
-      const dev=(a.fair-a.price)/a.price/a.vol/8;
-      const mom=(a.price/a.hist[a.hist.length-15]-1)/a.vol/6;
-      for(const n of INDICATORS){
-        let target = n==='Momentum'?mom: n==='Z-score'?dev: n==='RSI'?-mom*0.6: n==='MACD'?mom*0.8: 0;
-        a.ind[n]=clamp(a.ind[n]+(target-a.ind[n])*0.08+gauss()*0.06,-1,1);
-      }
-      const w=WEIGHTS;
-      a.score=clamp(INDICATORS.reduce((s,n)=>s+a.ind[n]*w[n],0)*1.9,-1,1);
-      a.scoreHist.push(a.score); if(a.scoreHist.length>H)a.scoreHist.shift();
+      a.imb=clamp((a.imb||0)*0.9+gauss()*0.12,-1,1); // przybliżona nierównowaga księgi (tylko do modelu głębokości)
       buildBook(a);
       }
+      // wycena value investing przy bieżącej cenie: wejścia paneli, ocena, wartość godziwa, sygnał przy zmianie stanu (web/value.js)
+      VAL.update(a);
+      if(!S.feed){a.scoreHist.push(a.score); if(a.scoreHist.length>H)a.scoreHist.shift();}
       // sygnały
       // na żywo sygnał może powstać tylko przy świeżym notowaniu (a.fresh) — stojąca cena nie generuje sygnałów
-      // na żywo sygnały daje strategia (web/strategy.js: powrót do średniej, stop-loss, take-profit); w symulacji — demonstracyjny score z 8 wskaźników
-      const ss=S.feed?a.stratSig:null;
-      const cool=!S.feed&&(!a.lastSignal||S.t-a.lastSignal.t>S.cooldown);
-      if(ss || (cool && Math.abs(a.score)>S.threshold)){
-        const side=ss?ss.side:a.score>0?'BUY':'SELL';
-        const reasons=ss?(ss.side==='BUY'?[{name:'Z-score 120 min',value:ss.z}]:[{name:ss.why,value:(ss.ret||0)*100}])
-          :INDICATORS.map(n=>({name:n,value:a.ind[n]*WEIGHTS[n]})).sort((x,y)=>Math.abs(y.value)-Math.abs(x.value)).slice(0,3);
-        const sig={id:++sid,sym:a.sym,side,score:a.score,price:a.price,fair:a.fair,t:S.t,time:new Date(Date.now()+S._off),reasons,conf:ss?STRAT.conf(ss):clamp(Math.abs(a.score)*1.4,0,0.99),why:ss?ss.why:''};
+      // sygnały daje strategia value investing (web/value.js) — w symulacji i na żywo: KUP gdy spółka staje się okazją
+      // (margines bezpieczeństwa i ocena od progów), SPRZEDAJ gdy pozycja doszła do wartości godziwej albo zepsuły się fundamenty
+      const ss=a.valSig; a.valSig=null;
+      if(ss){
+        const side=ss.side, reasons=ss.reasons;
+        const sig={id:++sid,sym:a.sym,side,score:a.score,price:a.price,fair:a.fair,t:S.t,time:new Date(Date.now()+S._off),reasons,conf:ss.conf,why:ss.why,margin:ss.margin,quality:ss.quality};
         a.lastSignal=sig; S.signals.unshift(sig); if(S.signals.length>200)S.signals.pop();
         S.stats.signals++; S.stats[side==='BUY'?'buy':'sell']++;
         S.emit('signal',sig);
-        // egzekucja (papierowa). Na żywo tylko pozycje długie: SPRZEDAJ zamyka pozycję i niczego nie otwiera
-        const longOnly=!!S.feed;
+        // egzekucja (papierowa). Tylko pozycje długie: SPRZEDAJ zamyka pozycję i niczego nie otwiera
+        const longOnly=true; // value investing: tylko pozycje długie
         const notional=longOnly&&side==='SELL'?0:S.equity*0.08*sig.conf, qty=notional/a.price*(side==='BUY'?1:-1);
         let closedPnl=null, closedQty=0;
         if(a.pos!==0 && (longOnly?side==='SELL':Math.sign(a.pos)!==Math.sign(qty))){

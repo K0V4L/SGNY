@@ -94,6 +94,9 @@
       if(SIM.feed&&st.src==="yahoo"&&Date.now()-last.t<ivSec()*1000&&Math.abs(a.price/last.c-1)<0.02){last.c=a.price;last.h=Math.max(last.h,a.price);last.l=Math.min(last.l,a.price)}
       const vis=D.slice(start,end); if(!vis.length)return;
       let lo=Infinity,hi=-Infinity,vmax=0; for(const c of vis){lo=Math.min(lo,c.l);hi=Math.max(hi,c.h);vmax=Math.max(vmax,c.v)}
+      // value investing: na świecach dziennych i tygodniowych skala obejmuje wartość godziwą i cenę zakupu (wartość − margines bezpieczeństwa)
+      const ve=a.val&&!a.val.none&&a.val.fair>0?a.val:null, vbuy=ve?ve.fair*(1-VAL.opt.minMargin):0;
+      if(ve&&/^1(d|wk)$/.test(st.iv)&&ve.fair<hi*3){hi=Math.max(hi,ve.fair);lo=Math.min(lo,vbuy)}
       const pad=(hi-lo)*0.08||hi*0.001; lo-=pad;hi+=pad;
       const Y=p=>T+(hi-p)/(hi-lo)*(plotB-T), X=i=>(i-start+0.5)*cw;
       // siatka i oś cen
@@ -121,6 +124,10 @@
         let i=-1;for(let j=end-1;j>=start;j--){if(D[j].t<=ts){if(ts<D[j].t+sec)i=j;break}} if(i<0)continue;
         const x=X(i),buy=s.side==='BUY',y=buy?Y(D[i].l)+12:Y(D[i].h)-12;
         ctx.fillStyle=buy?C.buy:C.sell;ctx.beginPath();if(buy){ctx.moveTo(x,y-6);ctx.lineTo(x-5,y+3);ctx.lineTo(x+5,y+3)}else{ctx.moveTo(x,y+6);ctx.lineTo(x-5,y-3);ctx.lineTo(x+5,y-3)}ctx.fill()}
+      // wartość godziwa i cena zakupu z marginesem bezpieczeństwa
+      if(ve)for(const [p,col,txt] of [[ve.fair,C.accent,'wartość '],[vbuy,C.buy,'KUP ≤ ']]){const y=Y(p);if(y<T||y>plotB)continue;
+        ctx.setLineDash([8,5]);ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-R,y);ctx.stroke();ctx.setLineDash([]);
+        ctx.fillStyle=col;ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillText(txt+fmtP(p),6,y-2)}
       // linia bieżącej ceny
       const yp=Y(a.price);if(yp>T&&yp<plotB){ctx.setLineDash([3,3]);ctx.strokeStyle=C.warn;ctx.beginPath();ctx.moveTo(0,yp);ctx.lineTo(w-R,yp);ctx.stroke();ctx.setLineDash([]);
         ctx.fillStyle=C.warn;ctx.fillRect(w-R+1,yp-8,R-2,16);ctx.fillStyle='#07090f';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(fmtP(a.price),w-R+5,yp)}

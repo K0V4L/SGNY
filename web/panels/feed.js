@@ -71,7 +71,7 @@
     el.className = 'fd-row' + (animate ? ' fd-in' : '');
     el.style.setProperty('--fd-c', col);
     el.style.setProperty('--fd-bg', col + '40');
-    const reasons = sig.reasons.slice(0, 3).map(r => {
+    const reasons = (sig.why ? `<span class="fd-r"><b class="${buy ? 'p' : 'n'}">${esc(sig.why)}</b></span>` : '') + sig.reasons.slice(0, sig.why ? 2 : 3).map(r => {
       const v = r.value; return `<span class="fd-r">${esc(r.name)} <b class="${v >= 0 ? 'p' : 'n'}">${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}</b></span>`;
     }).join('');
     const ac = C.asset[sig.sym] || C.accent;

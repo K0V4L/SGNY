@@ -9,8 +9,8 @@ const { newer } = (() => { try { return require('../updater'); } catch { return 
 function page(extra = {}) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, Intl, Date, Math, Promise, window: {}, ...extra });
   const web = path.join(__dirname, '..', '..', 'web');
-  vm.runInContext(['core.js', 'market.js', 'strategy.js', 'live.js'].map(f => fs.readFileSync(path.join(web, f), 'utf8')).join('\n') +
-    '\n;globalThis.SIM=SIM;globalThis.MARKET=MARKET;globalThis.SOURCES=SOURCES;globalThis.SYMBOLS=SYMBOLS;', ctx);
+  vm.runInContext(['core.js', 'market.js', 'strategy.js', 'value-model.js', 'value.js', 'live.js'].map(f => fs.readFileSync(path.join(web, f), 'utf8')).join('\n') +
+    '\n;globalThis.VAL=VAL;globalThis.SIM=SIM;globalThis.MARKET=MARKET;globalThis.SOURCES=SOURCES;globalThis.SYMBOLS=SYMBOLS;', ctx);
   return ctx;
 }
 
@@ -54,10 +54,11 @@ test('feed Yahoo: notowania → ceny, wskaźniki i sygnał tylko przy świeżym 
   ctx.SIM.step();
   const a = ctx.SIM.asset('AAPL');
   assert.equal(a.price, 100); assert.ok(a.book.bids.length === 20 && a.book.bids[0][0] < a.book.asks[0][0]);
-  // rosnące notowania → dodatni momentum (score na żywo liczy teraz strategia, web/strategy.js)
+  // rosnące notowania → dodatni momentum (tło techniczne; o wejściach paneli decyduje value investing, web/value.js)
   for (let i = 1; i <= 40; i++) { sink(round(100 + i * 0.3)); ctx.SIM.step(); }
-  assert.ok(a.ind.Momentum > 0, 'momentum ' + a.ind.Momentum);
-  assert.ok(a.ind['Imbalans OB'] > 0);
+  assert.ok(a.tech.Momentum > 0, 'momentum ' + a.tech.Momentum);
+  assert.ok(a.imb > 0);
+  assert.equal(a.val.none, true);                         // na żywo bez skanu fundamentów: brak wyceny, brak sygnałów
   // bez nowych notowań nie ma świeżości → brak nowych sygnałów
   const before = ctx.SIM.stats.signals;
   for (let i = 0; i < 400; i++) ctx.SIM.step();
@@ -65,6 +66,32 @@ test('feed Yahoo: notowania → ceny, wskaźniki i sygnał tylko przy świeżym 
   // błąd rundy → ponowne łączenie, poprawna runda → znów na żywo
   sink({ ok: false, error: 'x' }); assert.equal(feed.status, 'reconnect');
   sink(round(120)); assert.equal(feed.status, 'live');
+});
+
+test('value na stronie: tania spółka z danych procesu głównego → KUP, droga po wzroście ceny → SPRZEDAJ', async () => {
+  let sink = null, n = 0;
+  const round = px => ({ ok: true, provider: 'yahoo', t: Date.now(), every: 5000, market: 'REGULAR',
+    quotes: ['AAPL', 'MSFT'].map(s => ({ sym: s, price: px, time: ++n, bid: px - 0.01, ask: px + 0.01, bidSize: 1, askSize: 1, volume: n, state: 'REGULAR' })) });
+  const F = { sym: 'AAPL', price: 120, eps: 12, bvps: 90, pe: 8.3, pb: 1.1, fcf: 13e9, shares: 1e9, cap: 1e11, debtToEquity: 40, roe: 0.18,
+    opMargin: 0.2, grossMargin: 0.45, revenueGrowth: 0.03, earningsGrowth: 0.05, high52: 130 };
+  const sgData = { onQuotes: fn => { sink = fn; }, start: async () => round(100), chart: async () => ({ ok: false }), poll() {},
+    value: async () => ({ ok: true, t: 1, list: [F], held: {}, opt: {} }) };
+  const ctx = page({ window: { sgData } });
+  await new Promise(r => setTimeout(r, 10));                // VAL.load()
+  const feed = ctx.SOURCES.yahoo.feed; await feed.start(1000);
+  ctx.SIM.feed = feed; ctx.SIM.resetLive(); await feed.backfill(ctx.SIM);
+  const sigs = []; ctx.SIM.on('signal', s => sigs.push(s));
+  for (let i = 0; i < 3; i++) ctx.SIM.step();
+  const a = ctx.SIM.asset('AAPL');
+  assert.ok(a.val.fair > 140, 'wartość ' + a.val.fair); assert.equal(a.fair, a.val.fair);
+  assert.equal(sigs.length, 1); assert.equal(sigs[0].side, 'BUY'); assert.match(sigs[0].why, /margines/);
+  assert.ok(a.pos > 0); assert.equal(a.val.status, 'TRZYMAJ');
+  for (let i = 0; i < 10; i++) ctx.SIM.step();             // wejścia paneli dochodzą do celu płynnie
+  assert.ok(a.ind.Margines > 0.5 && a.ind['C/Z'] > 0.5 && a.score > 0.4, JSON.stringify([a.ind, a.score]));
+  assert.equal(ctx.SIM.asset('MSFT').val.none, true);      // brak danych → brak wyceny, brak sygnału
+  sink(round(a.val.fair * 1.05)); for (let i = 0; i < 3; i++) ctx.SIM.step();
+  assert.equal(sigs.length, 2); assert.equal(sigs[1].side, 'SELL'); assert.match(sigs[1].why, /wartość godziwą/);
+  assert.equal(a.pos, 0);
 });
 
 test('updater: porównanie wersji', { skip: !newer }, () => {

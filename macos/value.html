@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Skaner wartości</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>body{margin:0;padding:16px 18px;background:#0c1019;color:#d7e0ef;font:13px/1.45 -apple-system,system-ui,sans-serif}
+h1{font-size:15px;margin:0}h2{font-size:13px;margin:16px 0 6px;color:#aab6cc}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sp{margin-left:auto}.dim{color:#8391a8;font-size:12px}
+.badge{font:700 11px ui-monospace,Menlo,monospace;padding:4px 8px;border-radius:6px;letter-spacing:.04em}
+.badge.paper{background:#37e2a622;color:#37e2a6;border:1px solid #37e2a666}.badge.live{background:#ff5d7326;color:#ff5d73;border:1px solid #ff5d73}
+.up{color:#37e2a6}.dn{color:#ff5d73}.mid{color:#f5c451}
+button{font:600 12px -apple-system,system-ui;padding:6px 12px;border-radius:7px;border:1px solid #243047;background:#111827;color:#d7e0ef;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button.pri{background:#8f7bff;border-color:#8f7bff;color:#07090f}
+.auto{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;background:#111827;border:1px solid #1f2a3e;border-radius:9px;padding:9px 12px}
+.auto.on{border-color:#37e2a6;box-shadow:0 0 0 1px #37e2a633 inset}.auto b{font-size:13px}.auto .dim{flex:1}
+.sw{position:relative;width:40px;height:22px;border-radius:11px;background:#243047;border:0;padding:0;flex:none}.sw:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#d7e0ef;transition:left .15s}
+.sw.on{background:#37e2a6}.sw.on:after{left:21px}.sw:disabled{opacity:.4}
+.set{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 12px;margin-top:10px;background:#111827;border:1px solid #1f2a3e;border-radius:9px;padding:10px 12px}
+label{display:block;color:#8391a8;font-size:11px;margin-bottom:3px}
+select,input{box-sizing:border-box;font:13px ui-monospace,Menlo,monospace;padding:5px 8px;border-radius:7px;border:1px solid #243047;background:#0c1019;color:#d7e0ef;width:100%}
+.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.filters input[type=search]{width:220px}.chk{display:flex;gap:6px;align-items:center;color:#aab6cc;font-size:12px}.chk input{width:auto}
+.tw{max-height:calc(100vh - 330px);min-height:160px;overflow:auto;border:1px solid #1f2a3e;border-radius:9px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font:12px ui-monospace,Menlo,monospace}
+th{position:sticky;top:0;background:#0f1522;text-align:left;color:#8391a8;font-weight:500;padding:6px;border-bottom:1px solid #1f2a3e;cursor:pointer;white-space:nowrap}
+td{padding:5px 6px;border-bottom:1px solid #161f30;white-space:nowrap}td.r,th.r{text-align:right}td button{padding:2px 8px;font-size:11px}
+tr.pick td:first-child{box-shadow:3px 0 0 #37e2a6 inset}tr.held td:first-child b:after{content:" ●";color:#8f7bff}
+td.nm{max-width:180px;overflow:hidden;text-overflow:ellipsis;color:#aab6cc;font-family:-apple-system,system-ui}
+.bar{display:inline-block;width:46px;height:6px;border-radius:3px;background:#243047;vertical-align:middle;margin-right:6px;overflow:hidden}.bar i{display:block;height:100%;background:#37e2a6}
+.tag{font:600 10px ui-monospace,Menlo,monospace;color:#37e2a6;border:1px solid #37e2a666;border-radius:4px;padding:0 4px}
+#msg{min-height:18px;margin-top:8px;font-size:12px;color:#aab6cc}#msg.err{color:#ff5d73}#msg.ok{color:#37e2a6}
+.empty{color:#6c7a93;padding:14px}.note{color:#6c7a93;font-size:11px;margin-top:8px}
+details{margin-top:10px}summary{cursor:pointer;color:#aab6cc}
+[hidden]{display:none!important}</style></head>
+<body>
+<div class="top"><h1>Skaner wartości — spółki poniżej ich wartości</h1><span id="mode" class="badge paper">PAPIEROWE</span>
+  <span class="sp dim" id="when"></span><button id="scan" class="pri">Skanuj teraz</button><button id="openBroker">Konto Alpaca</button></div>
+<div class="auto" id="auto"><button class="sw" id="auto-sw" title="Automat value investing (konto papierowe)"></button><b id="auto-t">Automat wyłączony</b><span class="dim" id="auto-d"></span><button id="run">Uruchom teraz</button></div>
+<div class="set">
+  <div><label for="s-margin">Min. margines bezpieczeństwa</label><select id="s-margin"><option value="0.2">20%</option><option value="0.25">25%</option><option value="0.3">30%</option><option value="0.4">40%</option></select></div>
+  <div><label for="s-score">Min. ocena jakości</label><select id="s-score"><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
+  <div><label for="s-usd">Kwota na spółkę</label><select id="s-usd"><option value="250">$250</option><option value="500">$500</option><option value="1000">$1000</option><option value="2500">$2500</option><option value="5000">$5000</option></select></div>
+  <div><label for="s-max">Maks. spółek</label><select id="s-max"><option>5</option><option>10</option><option>15</option><option>20</option></select></div>
+  <div><label for="s-sell">Sprzedaj przy marginesie</label><select id="s-sell"><option value="0.1">10% (wcześniej)</option><option value="0">0% (= wartość)</option><option value="-0.1">−10% (później)</option></select></div>
+  <div><label for="s-exit">Sprzedaj przy ocenie poniżej</label><select id="s-exit"><option>3</option><option>4</option><option>5</option></select></div>
+</div>
+<h2 class="filters">Ranking <span class="chk"><input id="only" type="checkbox" checked><label for="only" style="margin:0">tylko okazje</label></span>
+  <input id="q" type="search" placeholder="Szukaj: ticker lub nazwa" spellcheck="false"><span class="dim" id="cnt"></span></h2>
+<div class="tw"><table><thead><tr>
+  <th data-k="sym">Spółka</th><th data-k="name">Nazwa</th><th class="r" data-k="price">Cena</th><th class="r" data-k="fair">Wartość godziwa</th><th class="r" data-k="margin">Margines</th>
+  <th data-k="score">Ocena</th><th class="r" data-k="pe">C/Z</th><th class="r" data-k="pb">C/WK</th><th class="r" data-k="roe">ROE</th><th class="r" data-k="debtToEquity">Dług/kap.</th>
+  <th class="r" data-k="fcfYield">FCF/cena</th><th class="r" data-k="drawdown" title="Spadek od szczytu z 52 tygodni">Od szczytu</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="empty" id="empty" hidden></div></div>
+<div id="msg"></div>
+<div id="log-w" hidden><h2>Automat — ostatnie decyzje</h2><table><thead><tr><th>Czas</th><th>Spółka</th><th>Decyzja</th><th>Szczegóły</th></tr></thead><tbody id="log"></tbody></table></div>
+<details><summary>Jak liczona jest wartość i ocena</summary><div class="note">
+<b>Wartość godziwa</b> = mediana z dostępnych wycen: liczba Grahama √(22,5 × EPS × wartość księgowa na akcję); wzór Grahama ze wzrostem EPS × (8,5 + 2g) × 4,4 / 5 (g = wzrost zysków, 0–10%);
+DCF wolnych przepływów na akcję (10 lat, wzrost wygasający do 3%, dyskonto 9%). <b>Margines bezpieczeństwa</b> = o ile cena jest niższa od wartości godziwej.<br>
+<b>Ocena 0–10</b> = 5 filarów analizy fundamentalnej, każdy 0–2 pkt:
+niskie C/Z (≤10: 2, ≤15: 1,5, ≤20: 0,5), niskie C/WK (≤1: 2, ≤1,5 lub C/Z × C/WK ≤ 22,5: 1,5, ≤3: 0,5),
+silne wolne przepływy (FCF/kapitalizacja ≥8%: 2, ≥5%: 1,5, ≥2%: 1, &gt;0: 0,5), niskie zadłużenie (dług/kapitał &lt;50%: 2, &lt;100%: 1,5, &lt;150%: 0,5),
+wysokie ROE (≥20%: 2, ≥15%: 1,5, ≥10%: 1), <b>fosa ekonomiczna</b> (trwała przewaga: marża brutto ≥40%, marża operacyjna ≥15%, sprzedaż nie spada, kapitalizacja ≥10 mld USD — po 0,5 pkt). Filary bez danych się nie liczą (wynik przeliczony na 10). Szczegóły: najedź na ocenę.<br>
+<b>Okazja</b> (zielony pasek) = margines i ocena od progów, zysk i wolne przepływy dodatnie, żaden filar nie ma 0 pkt (np. dług ≥ 150% kapitału albo ROE &lt; 10% wyklucza). ● = spółka w portfelu automatu.<br><b>Kontrarianizm</b>: ranking premiuje spółki daleko od szczytu z 52 tygodni (kolumna „Od szczytu”) — chwilowo niepopularne. <b>Długi horyzont</b>: automat nie ma stop-lossa; sprzedaje dopiero, gdy cena dojdzie do wartości albo zepsują się fundamenty.<br>
+Spółki do skanu: filtry Yahoo „niedowartościowane duże spółki” i „niedowartościowane spółki wzrostowe”, ok. 100 dużych spółek z S&amp;P 500 i Twoja lista. Dane z Yahoo Finance, odświeżane najwyżej co 6 godzin.
+To model, nie porada inwestycyjna: niska cena bywa uzasadniona (tzw. pułapka wartości), dane Yahoo bywają niepełne.</div></details>
+<script src="value-page.js"></script></body></html>

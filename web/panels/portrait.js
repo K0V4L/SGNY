@@ -155,8 +155,8 @@
       c.beginPath(); c.arc(cx, cy, 3 + st.flash * 5, 0, Math.PI * 2); c.fill();
       if (st.flash > 0.01) { c.strokeStyle = hexA(fc, st.flash); c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, r0 + (1 - st.flash) * R * 0.8, 0, Math.PI * 2); c.stroke(); }
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `10px ${FONT}`; c.fillStyle = C.dim;
-      if (!wide || rh > 200) c.fillText('score', cx, cy + r0 + R * 0.14 + 9);
-      if (st.tgross < 1) { c.fillStyle = C.dim; c.fillText('brak pozycji · czekam na sygnał', cx, cy - r0 - R * 0.3); }
+      if (!wide || rh > 200) c.fillText('ocena value', cx, cy + r0 + R * 0.14 + 9);
+      if (st.tgross < 1) { c.fillStyle = C.dim; c.fillText('brak pozycji · czekam na okazję', cx, cy - r0 - R * 0.3); }
 
       // lista
       const cols = lw < 260 ? [0, 0.21, 0.53, 0.78, 1] : [0, 0.17, 0.5, 0.76, 1];

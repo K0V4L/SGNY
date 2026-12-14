@@ -152,14 +152,14 @@
         ['GOTÓWKA', UI.fmtUsd(acct.cash, 0), C.ink],
         ['SIŁA NABYW.', UI.fmtUsd(acct.buyingPower, 0), C.ink],
         ['POZYCJE', String(acct.positions || 0), C.ink],
-        ['SYGNAŁY', String(sx.buy + sx.sell), C.ink],
+        ['PORTFEL VALUE', `${Object.keys(VAL.held).length} spółek${VAL.auto ? ' · auto' : ''}`, VAL.auto ? C.buy : C.ink],
         ['STAN', acct.error ? 'błąd: ' + acct.error.slice(0, 18) : new Date(acct.t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }), acct.error ? C.sell : C.dim],
       ] : [
         ['KAPITAŁ', UI.fmtUsd(S.equity, 0), C.ink],
         ['ZREALIZ.', UI.sgnUsd(S.realized, 2), S.realized >= 0 ? C.buy : C.sell],
         ['SKUTECZN.', (st.winR * 100).toFixed(1) + '%', C.ink],
         ['TRANSAKCJE', String(sx.trades), C.ink],
-        ['ŚR. CZAS', fmtHold(sx.closed ? sx.holdSum / sx.closed : 0), C.ink],
+        ['OKAZJE VALUE', `${S.assets.filter(a => a.val && a.val.status === 'KUP').length} z ${S.assets.length}`, C.buy],
       ];
       let y0 = by + 14;
       const cols = 3, cwid = W / cols, rowH = 30;

@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('sgData', {
   search: q => ipcRenderer.invoke('sg:data:search', q),
   poll: () => ipcRenderer.invoke('sg:data:poll'),
   keys: () => ipcRenderer.invoke('sg:data:keys'),
+  value: syms => ipcRenderer.invoke('sg:value:page', syms),
   onAccount: fn => { ipcRenderer.on('sg:broker:account', (e, a) => fn(a)); },
   onQuotes: fn => {
     const h = (e, r) => fn(r);

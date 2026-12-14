@@ -7,6 +7,7 @@ const feed = require('./feed');
 const alpaca = require('./broker/alpaca');
 const valueData = require('./value/data');
 const { createValueAuto, DEFAULTS: VALUE_DEFAULTS } = require('./value/auto');
+const valueList = require('./value/list');
 const path = require('path'), fs = require('fs');
 
 const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['alpaca', 'Alpaca (IEX)'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
@@ -19,7 +20,8 @@ if (!POLL.includes(cfg.pollSec)) cfg.pollSec = 5;
 if (cfg.broker !== 'live') cfg.broker = 'paper'; // domyślnie zawsze konto papierowe
 delete cfg.auto; // dawny automat sygnałów minutowych (do v1.0.x) — zastąpiony automatem value investing
 // value investing: ustawienia automatu wartości, spółki kupione przez niego (valueHeld) i dzień ostatniego przebiegu
-cfg.value = { ...VALUE_DEFAULTS, ...(cfg.value || {}) };
+// autoList: lista spółek w panelach = przypięte (pinned) + najlepsze okazje ze skanera (value/list.js); applied = ostatnio ustawiona przez aplikację
+cfg.value = { autoList: true, pinned: ['AAPL', 'NVDA'], applied: [], ...VALUE_DEFAULTS, ...(cfg.value || {}) };
 if (!cfg.valueHeld || typeof cfg.valueHeld !== 'object') cfg.valueHeld = {};
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
 
@@ -114,7 +116,8 @@ function buildMenu() {
       { type: 'separator' },
       { label: 'Odświeżanie notowań', submenu: POLL.map(v => ({ label: `co ${v} s`, type: 'radio', checked: cfg.pollSec === v, click: () => { cfg.pollSec = v; save(); feed.setEvery(v * 1000); load(); } })) },
       { label: 'Klucze API i limity…', accelerator: 'CmdOrCtrl+K', click: openKeysWindow },
-      { label: 'Spółki do śledzenia…', accelerator: 'CmdOrCtrl+E', click: () => page('Watch.open()') },
+      { label: 'Panele: przypięte spółki + okazje ze skanera', type: 'checkbox', checked: !!cfg.value.autoList, click: m => setAutoList(m.checked) },
+      { label: cfg.value.autoList ? 'Spółki do śledzenia… (ręczna zmiana wyłącza okazje)' : 'Spółki do śledzenia…', accelerator: 'CmdOrCtrl+E', click: () => page('Watch.open()') },
       { label: 'Pobierz notowania teraz', accelerator: 'Shift+CmdOrCtrl+R', click: () => feed.pollNow() },
       { type: 'separator' },
       { label: 'Poza sesją: Yahoo co 30 s, dostawcy z limitami czekają do otwarcia', enabled: false }
@@ -270,9 +273,36 @@ const watchSyms = async () => { try { const l = JSON.parse(await win.webContents
 const valueOpt = () => ({ minMargin: cfg.value.minMargin, minScore: cfg.value.minScore, sellMargin: cfg.value.sellMargin, exitScore: cfg.value.exitScore });
 const valueChanged = () => { if (valueWin && !valueWin.isDestroyed()) valueWin.webContents.send('sg:value:changed'); };
 async function valueScan(extra = [], force = false) {
-  const r = await valueData.scan({ extra: [...new Set([...extra, ...(await watchSyms()), ...Object.keys(cfg.valueHeld)])], opt: valueOpt(), force,
+  const r = await valueData.scan({ extra: [...new Set([...extra, ...(await watchSyms()), ...(cfg.value.pinned || []), ...Object.keys(cfg.valueHeld)])], opt: valueOpt(), force,
     onProgress: m => { valueMsg = m; valueChanged(); } });
-  valueMsg = ''; valueChanged(); return r;
+  valueMsg = ''; valueChanged(); syncPanelList(); return r;
+}
+// panele pokazują przypięte spółki + najlepsze okazje ze skanu; zmiana listy przeładowuje stronę (jak zapis w oknie Spółki).
+// Gdy użytkownik sam zmienił listę w oknie Spółki (lista ≠ ostatnio ustawiona przez aplikację), tryb wyłącza się i zostaje jego lista.
+let listBusy = false;
+async function syncPanelList() {
+  if (!cfg.value.autoList || listBusy || !win || win.isDestroyed()) return;
+  const last = valueData.cached(); if (!last) return;
+  listBusy = true;
+  try {
+    const cur = await watchSyms(); if (!cur.length) return;
+    const applied = cfg.value.applied || [];
+    if (applied.length && !valueList.same(cur, applied)) {
+      cfg.value = { ...cfg.value, autoList: false }; save(); buildMenu(); valueChanged();
+      if (Notification.isSupported()) new Notification({ title: 'Lista spółek ustawiona ręcznie', body: 'Panele pokazują teraz Twoją listę. Powrót do okazji ze skanera: menu Dane albo okno Skaner wartości.', silent: true }).show();
+      return;
+    }
+    const want = valueList.desired(last.list, cfg.value.pinned);
+    if (want.length < valueList.MIN) return;
+    const syms = want.map(x => x.sym);
+    if (valueList.same(cur, syms)) { if (!valueList.same(applied, syms)) { cfg.value = { ...cfg.value, applied: syms }; save(); } return; }
+    cfg.value = { ...cfg.value, applied: syms }; save();
+    await page(`WATCH.save(${JSON.stringify(want)})&&location.reload()`);
+  } finally { listBusy = false; }
+}
+function setAutoList(on) {
+  cfg.value = { ...cfg.value, autoList: !!on, applied: [] }; save(); buildMenu(); valueChanged();
+  if (on) { if (valueData.cached()) syncPanelList(); else valueScan().catch(() => {}); }
 }
 const valueAuto = createValueAuto({ settings: () => cfg.value, mode: () => cfg.broker, keys: alpacaKeys, api: alpaca, scan: extra => valueScan(extra),
   held: () => cfg.valueHeld, setHeld: h => { cfg.valueHeld = h; save(); }, lastRun: () => cfg.valueRun || '', setLastRun: d => { cfg.valueRun = d; save(); },
@@ -306,7 +336,7 @@ function setValue(upd) {
   }
   cfg.value = { ...cfg.value, ...upd }; save(); buildMenu(); valueChanged(); pushAccount();
   if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
-  if (['minMargin', 'minScore', 'sellMargin', 'exitScore'].some(k => k in upd)) valueData.rescore(valueOpt());
+  if (['minMargin', 'minScore', 'sellMargin', 'exitScore'].some(k => k in upd)) { valueData.rescore(valueOpt()); syncPanelList(); }
   if (upd.on) valueTick();
 }
 const fromValue = e => valueWin && e.sender === valueWin.webContents;
@@ -330,7 +360,15 @@ ipcMain.handle('sg:value:set', (e, upd) => valueCall(e, async () => {
   const ok = { on: v => typeof v === 'boolean', usd: v => v >= 50 && v <= 100000, maxPositions: v => Number.isInteger(v) && v >= 1 && v <= 50,
     minMargin: v => v >= 0 && v <= 0.8, minScore: v => v >= 0 && v <= 10, sellMargin: v => v >= -0.5 && v <= 0.5, exitScore: v => v >= 0 && v <= 10 };
   const u = {}; for (const [k, v] of Object.entries(upd || {})) if (ok[k] && ok[k](v)) u[k] = v;
-  setValue(u); return { settings: cfg.value };
+  if ('autoList' in (upd || {})) setAutoList(!!upd.autoList);
+  if (Object.keys(u).length) setValue(u); return { settings: cfg.value };
+}));
+// przypięcie spółki do paneli (zostaje na liście obok okazji ze skanera)
+ipcMain.handle('sg:value:pin', (e, sym, on) => valueCall(e, async () => {
+  sym = String(sym || '').toUpperCase(); if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(sym)) throw new Error('zły symbol');
+  let p = (cfg.value.pinned || []).filter(s => s !== sym); if (on) p = [...p, sym].slice(0, valueList.MAX);
+  cfg.value = { ...cfg.value, pinned: p }; save(); valueChanged(); syncPanelList();
+  return { pinned: p };
 }));
 ipcMain.handle('sg:value:run', e => valueCall(e, async () => valueAuto.run({ force: true })));
 // dodanie spółki do listy śledzonych na stronie (przeładowuje stronę jak okno „Spółki”)
@@ -386,7 +424,7 @@ function create() {
   win.on('page-title-updated', e => e.preventDefault()); // tytuł okna zawsze „Signal Grid US”
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
-  win.webContents.on('did-finish-load', () => { win.webContents.executeJavaScript(HOOK).catch(() => {}); setTimeout(pushAccount, 800); });
+  win.webContents.on('did-finish-load', () => { win.webContents.executeJavaScript(HOOK).catch(() => {}); setTimeout(pushAccount, 800); setTimeout(syncPanelList, 1500); });
   win.webContents.on('console-message', (...a) => {
     const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
     if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }

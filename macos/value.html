@@ -41,6 +41,7 @@ details{margin-top:10px}summary{cursor:pointer;color:#aab6cc}
   <div><label for="s-exit">Sprzedaj przy ocenie poniżej</label><select id="s-exit"><option>3</option><option>4</option><option>5</option></select></div>
 </div>
 <h2 class="filters">Ranking <span class="chk"><input id="only" type="checkbox" checked><label for="only" style="margin:0">tylko okazje</label></span>
+  <span class="chk" title="Panele w głównym oknie pokazują przypięte spółki (📌) i najlepsze okazje z tego rankingu"><input id="autolist" type="checkbox"><label for="autolist" style="margin:0">panele: przypięte + okazje</label></span>
   <input id="q" type="search" placeholder="Szukaj: ticker lub nazwa" spellcheck="false"><span class="dim" id="cnt"></span></h2>
 <div class="tw"><table><thead><tr>
   <th data-k="sym">Spółka</th><th data-k="name">Nazwa</th><th class="r" data-k="price">Cena</th><th class="r" data-k="fair">Wartość godziwa</th><th class="r" data-k="margin">Margines</th>
@@ -56,7 +57,7 @@ DCF wolnych przepływów na akcję (10 lat, wzrost wygasający do 3%, dyskonto 9
 niskie C/Z (≤10: 2, ≤15: 1,5, ≤20: 0,5), niskie C/WK (≤1: 2, ≤1,5 lub C/Z × C/WK ≤ 22,5: 1,5, ≤3: 0,5),
 silne wolne przepływy (FCF/kapitalizacja ≥8%: 2, ≥5%: 1,5, ≥2%: 1, &gt;0: 0,5), niskie zadłużenie (dług/kapitał &lt;50%: 2, &lt;100%: 1,5, &lt;150%: 0,5),
 wysokie ROE (≥20%: 2, ≥15%: 1,5, ≥10%: 1), <b>fosa ekonomiczna</b> (trwała przewaga: marża brutto ≥40%, marża operacyjna ≥15%, sprzedaż nie spada, kapitalizacja ≥10 mld USD — po 0,5 pkt). Filary bez danych się nie liczą (wynik przeliczony na 10). Szczegóły: najedź na ocenę.<br>
-<b>Okazja</b> (zielony pasek) = margines i ocena od progów, zysk i wolne przepływy dodatnie, żaden filar nie ma 0 pkt (np. dług ≥ 150% kapitału albo ROE &lt; 10% wyklucza). ● = spółka w portfelu automatu.<br><b>Kontrarianizm</b>: ranking premiuje spółki daleko od szczytu z 52 tygodni (kolumna „Od szczytu”) — chwilowo niepopularne. <b>Długi horyzont</b>: automat nie ma stop-lossa; sprzedaje dopiero, gdy cena dojdzie do wartości albo zepsują się fundamenty.<br>
+<b>Panele</b>: przy „panele: przypięte + okazje” główne okno pokazuje spółki przypięte 📌 i najlepsze okazje z rankingu (razem do 10); zmiana listy przeładowuje główne okno. Ręczna zmiana w oknie Spółki wyłącza ten tryb.<br><b>Okazja</b> (zielony pasek) = margines i ocena od progów, zysk i wolne przepływy dodatnie, żaden filar nie ma 0 pkt (np. dług ≥ 150% kapitału albo ROE &lt; 10% wyklucza). ● = spółka w portfelu automatu.<br><b>Kontrarianizm</b>: ranking premiuje spółki daleko od szczytu z 52 tygodni (kolumna „Od szczytu”) — chwilowo niepopularne. <b>Długi horyzont</b>: automat nie ma stop-lossa; sprzedaje dopiero, gdy cena dojdzie do wartości albo zepsują się fundamenty.<br>
 Spółki do skanu: filtry Yahoo „niedowartościowane duże spółki” i „niedowartościowane spółki wzrostowe”, ok. 100 dużych spółek z S&amp;P 500 i Twoja lista. Dane z Yahoo Finance, odświeżane najwyżej co 6 godzin.
 To model, nie porada inwestycyjna: niska cena bywa uzasadniona (tzw. pułapka wartości), dane Yahoo bywają niepełne.</div></details>
 <script src="value-page.js"></script></body></html>

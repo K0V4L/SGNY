@@ -95,3 +95,14 @@ test('automat: spółka sprzedana ręcznie znika z portfela wartości', async ()
   const s = setup({ held: { GONE: { t: 0 } }, list: [] });
   await s.a.run(); assert.equal(s.H().GONE, undefined);
 });
+
+test('lista paneli: przypięte spółki, potem okazje w kolejności rankingu, najwyżej 10, co najmniej 3', () => {
+  const { desired, same } = require('../value/list');
+  const L = [{ sym: 'KO', pick: true, margin: 0.4, name: 'Coca-Cola' }, { sym: 'NVDA', pick: false, margin: -0.5 }, { sym: 'PFE', pick: true, margin: 0.3 },
+    { sym: 'XOM', pick: false, margin: 0.1 }, ...Array.from({ length: 12 }, (_, i) => ({ sym: 'P' + i, pick: true, margin: 0.2 }))];
+  const d = desired(L, ['AAPL', 'NVDA']).map(x => x.sym);
+  assert.deepEqual(d.slice(0, 4), ['AAPL', 'NVDA', 'KO', 'PFE']); assert.equal(d.length, 10);
+  assert.ok(!d.includes('XOM'));                                                   // nie-okazja nie wchodzi, gdy okazji wystarczy
+  assert.deepEqual(desired([{ sym: 'XOM', pick: false, margin: 0.1 }, { sym: 'T', pick: false, margin: -0.2 }], ['AAPL']).map(x => x.sym), ['AAPL', 'XOM', 'T']);
+  assert.ok(same(['A', 'B'], ['A', 'B']) && !same(['A', 'B'], ['B', 'A']));
+});

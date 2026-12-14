@@ -21,6 +21,7 @@ function render() {
   $('auto-d').textContent = paper ? `raz dziennie w sesji · portfel ${nHeld}/${st.maxPositions} spółek${S.lastRun ? ' · ostatni przebieg ' + S.lastRun : ''}${S.hasKeys ? '' : ' · brak kluczy konta papierowego (⌘K)'}` : '';
   $('run').disabled = !paper || !S.hasKeys || busy;
   $('s-margin').value = String(st.minMargin); $('s-score').value = String(st.minScore); $('s-usd').value = String(st.usd); $('s-max').value = String(st.maxPositions);
+  $('autolist').checked = !!st.autoList;
   $('s-sell').value = String(st.sellMargin); $('s-exit').value = String(st.exitScore);
   $('scan').disabled = S.busy || busy; $('scan').textContent = S.busy ? 'Skanuję…' : 'Skanuj teraz';
   if (S.busy && S.msg) msg('Skanuję: ' + S.msg + '…');
@@ -29,7 +30,7 @@ function render() {
   const q = $('q').value.trim().toLowerCase(), only = $('only').checked;
   let list = sc ? sc.list.map(e => ({ ...e, fcfYield: e.fcf > 0 && e.shares > 0 && e.price > 0 ? e.fcf / e.shares / e.price : e.fcf < 0 ? -1 : null })) : [];
   const picks = list.filter(e => e.pick).length;
-  if (only) list = list.filter(e => e.pick || (S.held || {})[e.sym]);
+  if (only) list = list.filter(e => e.pick || (S.held || {})[e.sym] || (st.pinned || []).includes(e.sym));
   if (q) list = list.filter(e => (e.sym + ' ' + (e.name || '')).toLowerCase().includes(q));
   if (sortK) list.sort((a, b) => { const x = a[sortK], y = b[sortK]; if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sortDir; });
   $('cnt').textContent = sc ? `${picks} okazji z ${sc.list.length}` : '';
@@ -48,7 +49,9 @@ function render() {
     cell(tr, e.pe > 0 ? x2(e.pe) : e.eps < 0 ? 'strata' : '—', 'r'); cell(tr, x2(e.pb), 'r'); cell(tr, pc(e.roe), 'r');
     cell(tr, e.debtToEquity != null ? e.debtToEquity.toFixed(0) + '%' : '—', 'r'); cell(tr, e.fcfYield === -1 ? 'ujemne' : pc(e.fcfYield, 1), 'r'); cell(tr, e.drawdown != null ? '−' + pc(e.drawdown) : '—', 'r' + (e.drawdown >= 0.2 ? ' mid' : ''));
     const act = document.createElement('span');
-    if (!(S.watch || []).includes(e.sym)) act.appendChild(btn('+ Lista', () => watch(e), 'Dodaj do śledzonych spółek (przeładuje główne okno)'));
+    const pinned = (st.pinned || []).includes(e.sym);
+    if (st.autoList) { const pb = btn(pinned ? '📌 Odepnij' : '📌 Przypnij', () => pin(e, !pinned), pinned ? 'Zdejmij z paneli (zostanie, jeśli jest okazją)' : 'Zawsze pokazuj w panelach, obok okazji'); if (pinned) pb.className = 'pri'; act.appendChild(pb); }
+    else if (!(S.watch || []).includes(e.sym)) act.appendChild(btn('+ Lista', () => watch(e), 'Dodaj do śledzonych spółek (przeładuje główne okno)'));
     act.appendChild(document.createTextNode(' '));
     act.appendChild(btn('Kup', () => buy(e), `Kup ${Math.max(1, Math.floor(st.usd / e.price))} szt. po cenie rynkowej (${paper ? 'konto papierowe' : 'PRAWDZIWE pieniądze'})`));
     cell(tr, act);
@@ -67,6 +70,7 @@ function render() {
 async function refresh() { const r = await window.value.state(); if (r && r.ok) { S = r; render(); } else msg(r && r.error || 'brak odpowiedzi', 'err'); }
 async function act(fn, ok) { busy = true; render(); try { const r = await fn(); if (r && !r.ok) msg(r.error, 'err'); else if (ok) msg(typeof ok === 'function' ? ok(r) : ok, 'ok'); return r; } finally { busy = false; await refresh(); } }
 async function watch(e) { await act(() => window.value.watch(e.sym, e.name), r => r.added ? `${e.sym} dodana do śledzonych spółek.` : `${e.sym} już jest na liście.`); }
+async function pin(e, on) { await act(() => window.value.pin(e.sym, on), on ? `${e.sym} przypięta do paneli.` : `${e.sym} odpięta.`); }
 async function buy(e) {
   const qty = Math.max(1, Math.floor(S.settings.usd / e.price));
   await act(() => window.value.buy(e.sym, qty), r => `Zlecenie kupna ${qty} szt. ${e.sym} złożone (${r.mode === 'live' ? 'konto na żywo' : 'konto papierowe'}).`);
@@ -77,6 +81,7 @@ $('auto-sw').onclick = () => act(() => window.value.set({ on: !$('auto-sw').clas
 $('run').onclick = () => act(() => window.value.run(), r => r.skipped ? 'Automat: ' + r.skipped : r.error ? 'Błąd: ' + r.error : `Automat: ${r.done.filter(x => x.action === 'buy').length} zakupów, ${r.done.filter(x => x.action === 'close').length} sprzedaży, ${r.picks} okazji.`);
 $('scan').onclick = () => act(() => window.value.scan(true), 'Skan zakończony.');
 $('openBroker').onclick = () => window.value.broker();
+$('autolist').onchange = () => act(() => window.value.set({ autoList: $('autolist').checked }), $('autolist').checked ? 'Panele: przypięte spółki + okazje ze skanera.' : 'Panele: Twoja lista z okna Spółki.');
 $('q').oninput = render; $('only').onchange = render;
 for (const th of document.querySelectorAll('th[data-k]')) th.onclick = () => { const k = th.dataset.k; sortDir = sortK === k ? -sortDir : (k === 'sym' || k === 'name' || k === 'pe' || k === 'pb' || k === 'debtToEquity' ? 1 : -1); sortK = k; render(); };
 window.value.onChanged(() => refresh());

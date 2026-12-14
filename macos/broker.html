@@ -29,6 +29,7 @@ td{padding:5px 6px;border-bottom:1px solid #161f30}td.r,th.r{text-align:right}td
 .sw{position:relative;width:40px;height:22px;border-radius:11px;background:#243047;border:0;padding:0;flex:none}.sw:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#d7e0ef;transition:left .15s}
 .sw.on{background:#37e2a6}.sw.on:after{left:21px}.sw:disabled{opacity:.4}
 .tag{font:600 10px ui-monospace,Menlo,monospace;color:#8f7bff;border:1px solid #8f7bff66;border-radius:4px;padding:0 4px;margin-left:4px}
+h2.oh{display:flex;align-items:center;gap:14px}h2.oh .chk{font-weight:400}
 [hidden]{display:none!important}</style></head>
 <body>
 <div class="top"><h1>Konto Alpaca</h1><span id="mode" class="badge paper">PAPIEROWE</span><span id="acct" class="dim"></span>
@@ -59,7 +60,7 @@ td{padding:5px 6px;border-bottom:1px solid #161f30}td.r,th.r{text-align:right}td
 </form>
 <h2>Pozycje</h2><table><thead><tr><th>Spółka</th><th class="r">Ilość</th><th class="r">Śr. cena</th><th class="r">Cena</th><th class="r">Wartość</th><th class="r">Zysk/strata</th><th></th></tr></thead><tbody id="pos"></tbody></table>
 <div id="autolog-w" hidden><h2>Automat — ostatnie decyzje</h2><table><thead><tr><th>Czas</th><th>Spółka</th><th>Sygnał</th><th>Co zrobił</th></tr></thead><tbody id="autolog"></tbody></table></div>
-<h2>Zlecenia</h2><table><thead><tr><th>Czas</th><th>Spółka</th><th>Strona</th><th class="r">Ilość</th><th>Typ</th><th class="r">Wykonano</th><th>Status</th><th></th></tr></thead><tbody id="ord"></tbody></table>
+<h2 class="oh">Zlecenia <label class="chk" for="hide-canceled"><input id="hide-canceled" type="checkbox"> ukryj anulowane i wygasłe <span id="hidden-n" class="dim"></span></label></h2><table><thead><tr><th>Czas</th><th>Spółka</th><th>Strona</th><th class="r">Ilość</th><th>Typ</th><th class="r">Wykonano</th><th>Status</th><th></th></tr></thead><tbody id="ord"></tbody></table>
 </div>
 <div id="msg"></div>
 <script src="broker.js"></script></body></html>

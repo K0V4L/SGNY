@@ -75,7 +75,8 @@ test('lista spółek: walidacja, limity, zapis', () => {
   const store = {};
   const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
   let ctx = page({ localStorage });
-  assert.deepEqual([...ctx.SYMBOLS], ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'META']);   // domyślna lista
+  assert.deepEqual([...ctx.SYMBOLS], ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'META', 'SPY', 'QQQ']);   // domyślna lista
+  assert.ok(vm.runInContext('WATCH.POPULAR', ctx).every(x => vm.runInContext('WATCH.RE', ctx).test(x.sym)));   // popularne: poprawne tickery
   const W = vm.runInContext('WATCH', ctx);
   assert.equal(W.save([{ sym: 'aapl' }, { sym: 'AMD' }]), false);                          // za mało
   assert.equal(W.save([{ sym: 'amd' }, { sym: 'KO', px: 61 }, { sym: 'bad ticker' }, { sym: 'SPY' }, { sym: 'AMD' }]), true);

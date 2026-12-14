@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('value', {
   scan: force => ipcRenderer.invoke('sg:value:scan', !!force),
   set: upd => ipcRenderer.invoke('sg:value:set', upd),
   run: () => ipcRenderer.invoke('sg:value:run'),
+  pin: (sym, on) => ipcRenderer.invoke('sg:value:pin', sym, !!on),
   watch: (sym, name) => ipcRenderer.invoke('sg:value:watch', sym, name),
   buy: (sym, qty) => ipcRenderer.invoke('sg:value:buy', sym, qty),
   broker: () => ipcRenderer.invoke('sg:value:broker'),

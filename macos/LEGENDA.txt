@@ -236,7 +236,11 @@ rządzą emocje (strach i chciwość), w długim cena dąży do wartości firmy.
   żaden filar nie ma 0 pkt (np. dług ≥ 150% kapitału, ROE < 10% albo C/Z > 20 wyklucza).
 • OD SZCZYTU: spadek od maksimum z 52 tygodni. KONTRARIANIZM — przy podobnym marginesie wyżej są
   spółki chwilowo niepopularne (dalej od szczytu).
-• „+ Lista” dodaje spółkę do śledzonych (przeładowuje główne okno), „Kup” kupuje całe akcje za kwotę
+• PANELE Z OKAZJI (domyślnie włączone; przełącznik „panele: przypięte + okazje” albo menu Dane):
+  główne okno pokazuje spółki przypięte 📌 (domyślnie Apple i NVIDIA) i najlepsze okazje z rankingu,
+  razem do 10. Po nowym skanie lista się odświeża (główne okno się przeładuje). „📌 Przypnij” /
+  „📌 Odepnij” w wierszu zmienia przypięte. Ręczna zmiana listy w oknie Spółki wyłącza ten tryb.
+• „+ Lista” (gdy tryb wyłączony) dodaje spółkę do śledzonych (przeładowuje główne okno), „Kup” kupuje całe akcje za kwotę
   z ustawień po cenie rynkowej na bieżącym koncie (na żywo z potwierdzeniem).
 • AUTOMAT (przełącznik u góry, tylko konto papierowe): raz dziennie w trakcie sesji skanuje,
   SPRZEDAJE spółki z portfela automatu, gdy cena dojdzie do wartości godziwej albo zepsują się

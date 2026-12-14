@@ -13,42 +13,37 @@ za darmo podaje tylko transakcje z giełdy IEX).
 ------------------------------------------------------------
 JAK POWSTAJE SYGNAŁ (wspólne dla wszystkich okien)
 ------------------------------------------------------------
-STRATEGIA (dane na żywo): powrót do średniej na świecach 1-minutowych, tylko pozycje długie.
-Świece minutowe aplikacja składa z notowań sesji regularnej; na starcie dostaje ostatnie
-świece z Yahoo, więc sygnały mogą pojawić się od razu (potrzeba 120 minut historii).
+STRATEGIA: VALUE INVESTING (od 12.2026) — kupujemy spółki notowane wyraźnie PONIŻEJ ich wartości
+wewnętrznej i trzymamy je, aż rynek je doceni. Tylko pozycje długie. W symulacji i na żywo tak samo.
+Fundamenty (zysk, wartość księgowa, wolne przepływy, dług, ROE, marże) pobiera proces główny z Yahoo
+(skan najwyżej co 6 godzin); cenę bierze z bieżących notowań, więc margines zmienia się na bieżąco.
+W symulacji fundamenty są udawane (stałe, wyliczone z ceny startowej).
 
-  KUP         cena zamknięcia minuty jest mocno poniżej średniej z 120 minut:
-              Z = (cena − średnia 120 min) / odchylenie 120 min < −2,5
-              (i do końca sesji zostało ponad 5 minut).
-  SPRZEDAJ    zamknięcie pozycji, pierwsze z:
-              • stop-loss: −1% od ceny wejścia (sprawdzany przy każdym notowaniu),
-              • take-profit: +2% od ceny wejścia (przy każdym notowaniu),
-              • powrót ceny do średniej z 60 minut (na zamknięciu minuty),
-              • limit czasu: 120 minut w pozycji,
-              • 5 minut przed końcem sesji (bez trzymania pozycji na noc).
-  PEWNOŚĆ     KUP: 70% przy Z = −2,5, rośnie do 99% przy Z = −4. SPRZEDAJ: zawsze 99%.
+  WARTOŚĆ    mediana z liczby Grahama, wzoru Grahama ze wzrostem i DCF wolnych przepływów.
+  MARGINES   o ile cena jest niższa od wartości (zasada Grahama; próg KUP domyślnie 25%).
+  OCENA      0–10 z 6 filarów po 0–2 pkt (niżej).
+  KUP        spółka STAJE SIĘ okazją: margines ≥ progu, ocena ≥ 6/10, zysk i wolne przepływy dodatnie,
+             żaden filar nie ma 0 pkt — i nie ma jeszcze pozycji.
+  SPRZEDAJ   zamknięcie pozycji, gdy cena doszła do wartości godziwej albo zepsuły się fundamenty
+             (ocena < 4/10 lub strata). Bez stop-lossa — długi horyzont.
+  PEWNOŚĆ    KUP: 50% + 0,8 × margines + (ocena − 5)/25, najwyżej 95%. SPRZEDAJ: 95%.
+  Stany spółki: KUP (okazja), TRZYMAJ (pozycja), SPRZEDAJ, OBSERWUJ (za drogo lub za słaba),
+  „ETF — bez wyceny” (SPY, QQQ…), „czekam na skan fundamentów”.
 
-Backtest (12.2026, 19 sesji, 12 spółek, koszt 0,02% na stronę): ok. 300 transakcji,
-trafność ok. 60%, wynik bliski zera (bez kosztów ok. +0,02% na transakcję). To strategia
-z kontrolą ryzyka, nie udowodnione źródło zysku. Skrypt: backtest/backtest.js.
+8 WEJŚĆ w panelach (zakres −1…+1, zielone = przemawia za kupnem):
+  C/Z           niski wskaźnik cena/zysk (≤10 → +1, >20 → −1)
+  C/WK          niska cena/wartość księgowa (≤1 → +1)
+  FCF           silne wolne przepływy: FCF/kapitalizacja (≥8% → +1)
+  Zadłużenie    niski dług/kapitał własny (<50% → +1, ≥150% → −1)
+  ROE           wysoki zwrot z kapitału (≥20% → +1, <10% → −1)
+  Fosa          trwała przewaga: marża brutto ≥40%, marża operacyjna ≥15%, sprzedaż nie spada, skala
+  Margines      margines bezpieczeństwa (+40% → +1, −40% → −1)
+  Od szczytu    spadek od szczytu 52 tyg. (kontrarianizm: ≥30% → +1, przy szczycie → −1)
+OCENA VALUE w panelach (−1…+1) = 55% margines + 45% jakość ((ocena − 5)/5).
+Wskaźniki techniczne (RSI, MACD, momentum…) i dawna strategia minutowa nie dają już sygnałów.
 
-8 wskaźników poniżej zostaje jako PODGLĄD w panelach (wykresy, sieć, tabela). Na żywo nie
-decydują o sygnałach; SCORE w panelach pokazuje odchylenie od średniej 120 min
-(+1 = mocno poniżej średniej, czyli blisko KUP). W SYMULACJI sygnały nadal powstają
-z demonstracyjnego score 8 wskaźników (próg 0,38, pewność = |score| × 1,4).
-
-  Wskaźnik      Waga   Co mierzy
-  RSI           12%    wykupienie/wyprzedanie (wysoki RSI → w stronę sprzedaży)
-  MACD          16%    różnica średnich EMA względem linii sygnału
-  Momentum      18%    zmiana ceny z ostatnich ~12 notowań względem zmienności
-  Z-score       20%    odchylenie ceny od „ceny modelu” (powrót do średniej)
-  Wolumen        8%    czy obrót jest wyższy niż zwykle (wzmacnia kierunek momentum)
-  Imbalans OB   14%    przewaga ofert kupna nad sprzedażą (wielkości bid/ask)
-  Przepływ       8%    obrót przy wzrostach kontra obrót przy spadkach (reguła ticku)
-  Trend          4%    zmiana ceny z ostatnich ~120 notowań
-
-Transakcja papierowa: wielkość = 8% kapitału × pewność. Na żywo SPRZEDAJ tylko zamyka pozycję;
-w symulacji sygnał w przeciwną stronę zamyka pozycję i otwiera przeciwną.
+Transakcja papierowa w panelach: wielkość = 8% kapitału × pewność; SPRZEDAJ tylko zamyka pozycję.
+Prawdziwe zlecenia składa automat value investing (konto papierowe Alpaca, raz dziennie, ⌘U).
 
 
 ------------------------------------------------------------
@@ -80,12 +75,13 @@ TAŚMA (pasek przewijany pod nagłówkiem)
 ------------------------------------------------------------
 • Z kluczami Alpaca (⌘K) panel pokazuje PRAWDZIWY stan konta Alpaca (papierowego lub na żywo,
   zależnie od menu Handel), odświeżany co 15 s: duża liczba = kapitał konta, obok wynik dnia
-  (względem wczorajszego zamknięcia), dalej GOTÓWKA, SIŁA NABYW., POZYCJE i godzina odczytu.
+  (względem wczorajszego zamknięcia), dalej GOTÓWKA, SIŁA NABYW., POZYCJE, PORTFEL VALUE (ile spółek
+  trzyma automat value investing, „auto” = włączony) i godzina odczytu.
   Krzywa kapitału zbiera odczyty konta od uruchomienia aplikacji; linia „start” = kapitał z wczoraj.
 • Bez kluczy Alpaca panel pokazuje portfel symulacji w aplikacji (start 100 000 USD):
 • Duży licznik – zysk/strata sesji w dolarach i procentach (zielony zysk, czerwony strata).
 • Statystyki: KAPITAŁ, ZREALIZ. (zysk z zamkniętych pozycji), SKUTECZN., TRANSAKCJE,
-  ŚR. CZAS (średni czas trzymania pozycji), KUP/SPRZ (proporcja sygnałów).
+  OKAZJE VALUE (ile śledzonych spółek jest teraz okazją), KUP/SPRZ (proporcja sygnałów).
 • KRZYWA KAPITAŁU – wartość portfela w czasie; linia „start” to kapitał początkowy,
   „- - szczyt” to najwyższa dotąd wartość.
 • OBSUNIĘCIE – o ile portfel jest poniżej szczytu teraz i najwięcej w tej sesji.
@@ -94,19 +90,18 @@ TAŚMA (pasek przewijany pod nagłówkiem)
 
 
 ------------------------------------------------------------
-2. OKAZJE · MODEL VS CENA
+2. OKAZJE · WARTOŚĆ VS CENA
 ------------------------------------------------------------
-• Zakładki spółek (u góry). KLIK = ta spółka we wszystkich oknach (księga, metryki,
-  profil, sieć decyzyjna, wykres historyczny). Ponowny klik w wybraną = tryb „auto”
-  (okna przełączają się same na spółkę z najnowszym sygnałem).
-• Linia ciągła w kolorze spółki – cena. Fioletowa przerywana – „cena modelu”
-  (wygładzona średnia). Pasmo wokół modelu = ±1,6σ (typowe odchylenie).
-• Zielone/czerwone wypełnienie – cena wyszła poza pasmo: poniżej = strefa okazji do kupna,
-  powyżej = strefa sprzedaży.
-• Znaczniki ▲/▼ – sygnały tej spółki; kółka rozchodzące się od ceny – nowy sygnał.
-• Tabela po prawej: Odch. od modelu (%), Odch. w σ, Score, Reżim (trend↑ / trend↓ / range),
-  Ost. sygnał (strona i ile sekund temu). Napis „auto” lub „wybrana” mówi, czy spółka
-  jest przypięta.
+• Zakładki spółek (u góry) albo klik w wiersz: ta spółka we wszystkich oknach. Ponowny klik
+  w wybraną = tryb „auto” (okna idą za najnowszym sygnałem).
+• Każdy wiersz to spółka. Kropka = cena jako % wartości godziwej (fioletowa linia „wartość” = 100%).
+  Zielona strefa = cena co najmniej o próg marginesu poniżej wartości (KUP), czerwona = powyżej
+  wartości (wyjście). Kreska od kropki do linii wartości = margines bezpieczeństwa.
+• Kolor kropki: zielony KUP, żółty tanio ale poniżej progu, czerwony drogo / SPRZEDAJ.
+  Fioletowe kółko = pozycja. Pasek obok linii wartości = ocena jakości (0–10).
+• Kolumny po prawej: margines i ocena. Tabela wybranej spółki: cena, wartość godziwa,
+  margines, ocena, status (● = w portfelu automatu w Alpace), wyceny Grahama i DCF, spadek
+  od szczytu 52 tygodni.
 
 
 ------------------------------------------------------------
@@ -127,42 +122,43 @@ TAŚMA (pasek przewijany pod nagłówkiem)
 ------------------------------------------------------------
 • Radar: każda oś to jedna spółka. Odległość od środka = wielkość pozycji; kolor sektora =
   strona (zielony long, czerwony short). Obracający się skaner i błysk w środku przy sygnale.
-• Wewnętrzny pierścień „score” – bieżące score spółek.
+• Wewnętrzny pierścień „ocena value” – bieżąca ocena value spółek (−1…+1).
 • Ekspozycja netto (long minus short), brutto (suma wartości pozycji) i % kapitału.
 • Tabela: AKTYWO, STRONA (LONG/SHORT), WARTOŚĆ, PnL pozycji, WEJŚCIE (cena otwarcia).
 
 
 ------------------------------------------------------------
-5. SIEĆ DECYZYJNA · WSKAŹNIKI → SYGNAŁ
+5. SIEĆ DECYZYJNA · FILARY VALUE → SYGNAŁ
 ------------------------------------------------------------
-Animowany schemat: spółki (lewa strona) → 8 wskaźników → rdzeń → wyjścia KUP / SPRZEDAJ.
-• Cząsteczki płyną od spółek przez wskaźniki do rdzenia; kolor = kierunek (zielony kup,
-  czerwony sprzedaj), ilość = siła.
-• Węzły wskaźników – kolor i obwódka pokazują wartość wskaźnika dla spółki „w fokusie”.
-• Fokus (prawy górny róg): spółka wybrana w oknie Okazje albo — w trybie auto — spółka
-  z największym |score|; obok jej score i próg 0,38.
-• Pasek na dole – jak blisko progu jest score. Przy sygnale pojawia się etykieta
-  „SYGNAŁ #… KUP/SPRZEDAJ …” i fala z rdzenia.
-• Liczniki: obrót rdzenia, aktywność, liczba cząsteczek (czysto wizualne).
+Torus z cząstek: 8 wejść value investing (karty po lewej) → rdzeń → wyjścia KUP / SPRZEDAJ.
+• Karty: nazwa wejścia i jego wartość z wyceny (np. C/Z 7,5, ROE 18%, margines +32%),
+  pod spodem przebieg siły −1…+1. Impulsy płyną od kart do „swojego” sektora torusa;
+  kolor = kierunek (zielony za kupnem, czerwony przeciw), ilość = siła.
+• Górny pasek: spółki z oceną value (klik = fokus). W środku torusa: spółka, status
+  (KUP / TRZYMAJ / SPRZEDAJ / OBSERWUJ) i ocena jakości /10.
+• Nad torusem: wartość godziwa i margines spółki w fokusie oraz próg KUP.
+• Przy sygnale: etykieta „SYGNAŁ #… KUP/SPRZEDAJ …” z powodem (margines i ocena albo powód
+  wyjścia) i fala z rdzenia. Po prawej liczniki i ostatnie sygnały.
 
 
 ------------------------------------------------------------
-6. SYGNAŁY I TRANSAKCJE NA ŻYWO
+6. SYGNAŁY VALUE I TRANSAKCJE
 ------------------------------------------------------------
 Lista najnowszych zdarzeń (najnowsze na górze):
-• SYGNAŁ (▲ KUP / ▼ SPRZEDAJ), AKTYWO, CENA, PEWNOŚĆ (pasek), POWODY (trzy wskaźniki
-  o największym wpływie z ich wkładem), TRANSAKCJA (wartość i status OTWARTA / ZAMKNIĘTA),
+• SYGNAŁ (▲ KUP / ▼ SPRZEDAJ), AKTYWO, CENA, PEWNOŚĆ (pasek), POWODY (margines i ocena
+  albo powód wyjścia oraz najmocniejsze wejścia value), TRANSAKCJA (wartość i status OTWARTA / ZAMKNIĘTA),
   CZAS. Wiersz pozycji zamkniętej późniejszym sygnałem jest oznaczany.
 
 
 ------------------------------------------------------------
-7. METRYKI ILOŚCIOWE · ŚWIECE I SIŁA SYGNAŁU
+7. METRYKI · ŚWIECE I OCENA VALUE
 ------------------------------------------------------------
 • Świece z ostatnich ticków (1 świeca = 10 ticków po 0,2 s = 2 s) z dwiema średnimi EMA
   i słupkami wolumenu; żółta etykieta – bieżąca cena.
-• Pod spodem SIŁA SYGNAŁU: przebieg score od -1 do +1 z liniami progu ±0,38 i strefami
-  KUP / NEUTRALNIE / SPRZEDAJ; znaczniki w miejscach sygnałów.
-• Tabela wskaźników: bieżąca wartość każdego z 8 wskaźników (-1…+1) dla pokazywanej spółki.
+• Pod spodem OCENA VALUE (margines + jakość) w czasie, od −1 do +1; „tanio” / „drogo” to
+  orientacyjne poziomy ±0,38.
+• Tabela FILAR VALUE: 8 wejść (−1…+1) dla pokazywanej spółki; niżej ocena /10, margines
+  i status (KUP / TRZYMAJ / SPRZEDAJ / OBSERWUJ).
 • Spółka: wybrana w Okazjach albo (tryb auto) ta z ostatniego sygnału.
 
 
@@ -196,7 +192,7 @@ pozycji (potrzeba co najmniej 2).
 ------------------------------------------------------------
 • Dwa wiersze na spółkę: KUP i SPRZEDAJ; kolumny to 2-sekundowe przedziały, od -60 s do
   „teraz” (prawa krawędź).
-• Tło komórki = siła score w danym kierunku („tło = |score|”).
+• Tło komórki = siła oceny value w danym kierunku („tło = |ocena value|”).
 • Rozbłyski – wejścia (transakcje papierowe) w danym przedziale.
 • Stopka: wejść/min i najaktywniejsza spółka.
 • Przy danych na żywo sygnałów jest mniej niż w symulacji, więc mapa bywa pusta.
@@ -212,6 +208,8 @@ pozycji (potrzeba co najmniej 2).
 • Kółko myszy – przybliżenie, przeciąganie – przesuwanie, strzałki i +/- z klawiatury.
   Celownik pokazuje cenę, a u góry: data, O(twarcie), H(maks.), L(min.), C(zamknięcie),
   zmiana % i wolumen (liczba akcji).
+• Value investing: fioletowa przerywana linia „wartość” = wartość godziwa, zielona „KUP ≤” = cena
+  zakupu (wartość − margines bezpieczeństwa). Na świecach 1d i 1wk skala zawsze je obejmuje.
 • Pasek u góry mówi, skąd są świece (np. „Twelve Data”, „Yahoo Finance (zapas)” gdy
   wybrane źródło nie ma interwału lub skończył się limit) albo „historia symulowana”.
 

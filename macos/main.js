@@ -316,6 +316,15 @@ ipcMain.handle('sg:value:state', e => valueCall(e, async () => {
   return { mode: cfg.broker, hasKeys: !!alpacaKeys('paper'), settings: cfg.value, held: cfg.valueHeld, lastRun: cfg.valueRun || '', log: valueAuto.log.slice(0, 30), busy: !!valueMsg, msg: valueMsg,
     watch: await watchSyms(), scan: last ? { t: last.t, count: last.count, detailed: last.detailed, source: last.source, list: last.list.slice(0, 250) } : null };
 }));
+// strona (panele): wycena śledzonych spółek z ostatniego skanu, portfel automatu, progi i dziennik; bez skanu — skan w tle
+ipcMain.handle('sg:value:page', (e, syms) => {
+  if (!win || e.sender !== win.webContents) return { ok: false };
+  const want = new Set((Array.isArray(syms) ? syms : []).filter(x => typeof x === 'string').slice(0, 30));
+  const last = valueData.cached();
+  if ((!last || want.size && [...want].some(s => !last.list.some(x => x.sym === s) && !last.missing?.includes(s))) && !valueMsg) valueScan([...want]).catch(() => {});
+  return { ok: true, t: last ? last.t : 0, source: last ? last.source : '', busy: !!valueMsg, msg: valueMsg, on: !!cfg.value.on && cfg.broker === 'paper',
+    opt: valueOpt(), held: cfg.valueHeld, log: valueAuto.log.slice(0, 20), list: last ? last.list.filter(x => want.has(x.sym)) : [] };
+});
 ipcMain.handle('sg:value:scan', (e, force) => valueCall(e, async () => { await valueScan([], !!force); return {}; }));
 ipcMain.handle('sg:value:set', (e, upd) => valueCall(e, async () => {
   const ok = { on: v => typeof v === 'boolean', usd: v => v >= 50 && v <= 100000, maxPositions: v => Number.isInteger(v) && v >= 1 && v <= 50,

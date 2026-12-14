@@ -1,4 +1,4 @@
-/* ===== PANEL: Metryki ilościowe — świece + EMA + wolumen + siła sygnału + tabela wskaźników ===== */
+/* ===== PANEL: Metryki ilościowe — świece + EMA + wolumen + ocena value w czasie + tabela 8 wejść value investing ===== */
 {
   let G, S;
   const NC = 50, TPC = 10; // świec na wykresie, ticków na świecę
@@ -206,20 +206,21 @@
       ctx.strokeStyle = hexA(C.sell, 0.7); ctx.beginPath(); ctx.moveTo(x0, SY(-0.38)); ctx.lineTo(x0 + plotW, SY(-0.38)); ctx.stroke();
       ctx.setLineDash([]);
       ctx.font = `10px ${FONT}`; ctx.textBaseline = 'middle'; ctx.fillStyle = C.dim;
-      ctx.fillText('siła sygnału', x0 + 4, sy0 + 7);
-      ctx.fillStyle = C.buy; ctx.fillText('+0.38', x0 + plotW + 4, SY(0.38));
-      ctx.fillStyle = C.sell; ctx.fillText('-0.38', x0 + plotW + 4, SY(-0.38));
+      ctx.fillText('ocena value (margines + jakość)', x0 + 4, sy0 + 7);
+      ctx.fillStyle = C.buy; ctx.fillText('tanio', x0 + plotW + 4, SY(0.38));
+      ctx.fillStyle = C.sell; ctx.fillText('drogo', x0 + plotW + 4, SY(-0.38));
       // kropka bieżąca
       const sc = st.score, scol = sc > 0.38 ? C.buy : sc < -0.38 ? C.sell : C.ink;
       ctx.fillStyle = scol; ctx.beginPath(); ctx.arc(sx(NS - 1), SY(sc), 2.6, 0, 7); ctx.fill();
 
-      const zone = sc > 0.38 ? ['KUP', C.buy] : sc < -0.38 ? ['SPRZEDAJ', C.sell] : ['NEUTRALNIE', C.dim];
+      const vs = a.val ? (a.val.none ? 'BRAK WYCENY' : a.val.status) : '—';
+      const zone = vs === 'KUP' ? ['KUP', C.buy] : vs === 'SPRZEDAJ' ? ['SPRZEDAJ', C.sell] : vs === 'TRZYMAJ' ? ['TRZYMAJ', C.accent] : [vs, C.dim];
       if (narrow) {
         // kompaktowy score w rogu wykresu
         const bw = 112, bx = x0 + plotW - bw - 2, by = y0 + 14;
         ctx.fillStyle = 'rgba(8,11,18,0.82)'; ctx.fillRect(bx, by, bw, 40);
         ctx.strokeStyle = hexA(zone[1], 0.6); ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 39);
-        ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = C.dim; ctx.font = `10px ${FONT}`; ctx.fillText('SCORE', bx + 6, by + 4);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = C.dim; ctx.font = `10px ${FONT}`; ctx.fillText('OCENA VALUE', bx + 6, by + 4);
         ctx.fillStyle = zone[1]; ctx.fillText(zone[0], bx + 6, by + 26);
         ctx.font = `800 18px ${FONT}`; ctx.textAlign = 'right'; ctx.fillStyle = scol; ctx.fillText((sc >= 0 ? '+' : '') + sc.toFixed(2), bx + bw - 6, by + 4);
         ctx.textAlign = 'left';
@@ -230,7 +231,7 @@
       ctx.fillStyle = 'rgba(255,255,255,0.02)'; ctx.fillRect(tableX - 4, tableY - 2, tableW + 8, tableH + 4);
       ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(tableX - 6.5, tableY); ctx.lineTo(tableX - 6.5, tableY + tableH); ctx.stroke();
       ctx.textBaseline = 'top'; ctx.font = `600 10px ${FONT}`; ctx.fillStyle = C.dim; ctx.textAlign = 'left';
-      ctx.fillText('WSKAŹNIK', tableX, tableY);
+      ctx.fillText('FILAR VALUE', tableX, tableY);
       ctx.textAlign = 'right'; ctx.fillText(st.sym + ' · −1 … +1', tableX + tableW, tableY); ctx.textAlign = 'left';
       const scoreBox = 74;
       const rowsTop = tableY + 18, rowsH = tableH - 18 - scoreBox, rh = rowsH / INDICATORS.length;
@@ -254,7 +255,7 @@
       // SCORE
       const sby = tableY + tableH - scoreBox + 6;
       ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(tableX, sby - 3.5); ctx.lineTo(tableX + tableW, sby - 3.5); ctx.stroke();
-      ctx.textBaseline = 'top'; ctx.font = `600 10px ${FONT}`; ctx.fillStyle = C.dim; ctx.fillText('SCORE', tableX, sby + 2);
+      ctx.textBaseline = 'top'; ctx.font = `600 10px ${FONT}`; ctx.fillStyle = C.dim; ctx.fillText(a.val && !a.val.none ? `OCENA ${a.val.score ?? '—'}/10 · MARGINES ${Math.round((a.val.margin || 0) * 100)}%` : 'OCENA VALUE', tableX, sby + 2);
       ctx.font = `800 30px ${FONT}`; ctx.fillStyle = scol;
       if (Math.abs(sc) > 0.38) { ctx.shadowColor = scol; ctx.shadowBlur = 14; }
       ctx.fillText((sc >= 0 ? '+' : '') + sc.toFixed(3), tableX, sby + 16); ctx.shadowBlur = 0;

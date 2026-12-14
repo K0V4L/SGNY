@@ -1,11 +1,11 @@
-/* Sieć decyzyjna: wejścia modelu (8 wskaźników) → torus z cząstek → KUP/SPRZEDAJ
-   Lewa kolumna: karty wejść (wartość + przebieg) wybranej spółki; krzywe niosą impulsy do „swojego” sektora torusa.
+/* Sieć decyzyjna: 8 wejść value investing (6 filarów fundamentalnych, margines bezpieczeństwa, spadek od szczytu) → torus z cząstek → KUP/SPRZEDAJ
+   Lewa kolumna: karty wejść wybranej spółki (wartość wskaźnika z wyceny + przebieg siły −1…+1); krzywe niosą impulsy do „swojego” sektora torusa.
    Środek: obracający się torus z cząstek; sektor świeci i wypuszcza kolce w kolorze kierunku, proporcjonalnie do |wskaźnika|.
    Prawa kolumna: wyjścia KUP/SPRZEDAJ i ostatnie sygnały. Górny pasek: spółki (klik = fokus we wszystkich panelach). */
 {
   let O, ctx, SIMr;
   const NA = SYMBOLS.length, NI = INDICATORS.length;
-  const SHORT = ['RSI', 'MACD', 'MOM', 'Z-SC', 'WOL', 'OB', 'FLOW', 'TRND'];
+  const SHORT = ['C/Z', 'C/WK', 'FCF', 'DŁUG', 'ROE', 'FOSA', 'MARG', 'SZCZ'];
   const FONT = '"JetBrains Mono",ui-monospace,monospace';
   const TAU = Math.PI * 2, SEC = TAU / NI;
   const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${clamp(a, 0, 1).toFixed(3)})`; };
@@ -79,8 +79,7 @@
     const side = sig.side === 'BUY' ? 0 : 1;
     st.flash = 1; st.flashSide = side; st.oPulse[side] = 1; st.fresh = 1;
     for (const r of sig.reasons) {
-      let k = INDICATORS.indexOf(r.name);
-      if (k < 0 && /^Z-score/.test(r.name)) k = INDICATORS.indexOf('Z-score');
+      const k = INDICATORS.indexOf(r.name);
       if (k >= 0) { st.hit[k] = 1; for (let q = 0; q < 4; q++) st.pulses.push({ k, u: -q * 0.12, sp: 1.6, col: side, big: 1 }); }
     }
     for (let q = 0; q < 6; q++) st.outP.push({ s: side, u: -q * 0.08 });
@@ -100,6 +99,17 @@
   function outCurve(s) {
     const o = L.outs[s], x0 = L.outA[0], y0 = L.outA[1], x3 = o.x, y3 = o.y + o.h / 2, dx = x3 - x0;
     return [x0, y0, x0 + dx * 0.5, y0, x3 - dx * 0.4, y3, x3, y3];
+  }
+
+  // wartość wskaźnika z wyceny (np. „C/Z 7,5”, „ROE 18%”) zamiast siły −1…+1, gdy jest wycena
+  const p0 = v => (v * 100).toFixed(0) + '%';
+  function valTxt(a, k) {
+    const e = a.val; if (!e || e.none) return null;
+    const f = [() => e.pe > 0 ? e.pe.toFixed(1) : e.eps <= 0 ? 'strata' : null, () => e.pb > 0 ? e.pb.toFixed(2) : null,
+      () => e.fcf != null && e.shares > 0 && e.price > 0 ? p0(e.fcf / e.shares / e.price) : null, () => e.debtToEquity != null ? e.debtToEquity.toFixed(0) + '%' : null,
+      () => e.roe != null ? p0(e.roe) : null, () => { const p = VAL.pts(e, 'fosa ekonomiczna'); return p == null ? null : p.toFixed(1) + '/2'; },
+      () => e.margin != null ? (e.margin >= 0 ? '+' : '') + p0(e.margin) : null, () => e.drawdown != null ? '−' + p0(e.drawdown) : null][k];
+    return f ? f() : null;
   }
 
   function focusIdx(S) {
@@ -280,7 +290,8 @@
         c.font = `700 ${L.compact ? 11 : 13}px ${FONT}`; c.fillStyle = fa.color;
         c.fillText(fa.sym, L.cx, L.cy - (L.compact ? 6 : 8));
         c.font = `600 ${fs}px ${FONT}`; c.fillStyle = fsc >= 0 ? C.buy : C.sell;
-        c.fillText((fsc >= 0 ? '+' : '') + fsc.toFixed(2), L.cx, L.cy + (L.compact ? 7 : 9));
+        const fv = fa.val && !fa.val.none ? `${fa.val.status} · ${fa.val.score != null ? fa.val.score + '/10' : '—'}` : (fsc >= 0 ? '+' : '') + fsc.toFixed(2);
+        c.fillText(fv, L.cx, L.cy + (L.compact ? 7 : 9));
       }
 
       // --- karty wejść ---
@@ -296,7 +307,7 @@
         c.font = `600 ${L.compact ? 9 : 10}px ${FONT}`; c.fillStyle = hk > 0.05 ? '#ffffff' : '#aab6cc';
         c.fillText(L.compact || cd.w < 150 ? SHORT[k] : INDICATORS[k], cd.x + 7, cd.y + (big ? 4 : 3));
         c.textAlign = 'right'; c.fillStyle = col; c.font = `600 ${L.compact ? 9 : 10}px ${FONT}`;
-        c.fillText((v >= 0 ? '+' : '') + v.toFixed(2), cd.x + cd.w - 5, cd.y + (big ? 4 : 3));
+        c.fillText(valTxt(fa, k) ?? ((v >= 0 ? '+' : '') + v.toFixed(2)), cd.x + cd.w - 5, cd.y + (big ? 4 : 3));
         // przebieg (ostatnie ~1–2 min)
         const sx = cd.x + 7, sw = cd.w - 12, sy0 = cd.y + (big ? 17 : 14), sh = cd.h - (big ? 21 : 16);
         if (sh >= 6 && hLen > 1) {
@@ -369,11 +380,11 @@
 
       // --- opis i próg ---
       c.textBaseline = 'top'; c.textAlign = 'center'; c.font = `10px ${FONT}`; c.fillStyle = C.dim;
-      const thr = live ? `Z120 ${(-fsc * STRAT.P.Z * 1.4).toFixed(2)} · KUP gdy < −${STRAT.P.Z}` : `score / próg ${S.threshold.toFixed(2)}`;
-      c.fillText(`${S.focus ? 'fokus · wybrana spółka' : 'fokus · max |score|'} · ${thr}`, L.cx, L.top + 2);
+      const va = fa.val, thr = !va ? '' : va.none ? va.status : `wartość ${fmtUsd(va.fair)} · margines ${(va.margin * 100).toFixed(0)}% (KUP od ${Math.round(VAL.opt.minMargin * 100)}%)`;
+      c.fillText(`${S.focus ? 'fokus · wybrana spółka' : 'fokus · najsilniejsza ocena'} · ${thr}`, L.cx, L.top + 2);
       if (!L.compact) {
         c.textBaseline = 'bottom';
-        c.fillText('impulsy = siła wskaźnika · kolor = kierunek · kolce torusa = aktywny wkład do decyzji', L.cx, h - 5);
+        c.fillText('impulsy = siła filaru · zielony = przemawia za kupnem · kolce torusa = wkład do decyzji value', L.cx, h - 5);
       }
 
       // --- etykieta sygnału ---
@@ -382,7 +393,7 @@
         const alpha = e < 0.25 ? e / 0.25 : e > 3.8 ? Math.max(0, 1 - (e - 3.8) / 0.8) : 1;
         const col = sg.side === 'BUY' ? C.buy : C.sell;
         const l1 = `SYGNAŁ #${sg.id} · ${sg.side === 'BUY' ? 'KUP' : 'SPRZEDAJ'} ${sg.sym}`;
-        const l2 = `pewność ${(sg.conf * 100).toFixed(0)}% · ${sg.reasons.slice(0, 2).map(r => r.name).join(', ')}`;
+        const l2 = `${sg.why || ''} · ${sg.reasons.slice(0, 2).map(r => r.name).join(', ')}`;
         c.font = `800 ${L.compact ? 11 : 13}px ${FONT}`; const w1 = c.measureText(l1).width;
         c.font = `${L.compact ? 10 : 11}px ${FONT}`; const w2 = c.measureText(l2).width;
         const cw2 = L.compact ? w - L.lw - 8 : w - L.lw - L.rw - 20;

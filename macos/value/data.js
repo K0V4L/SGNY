@@ -28,8 +28,9 @@ function client() {
 // --- dane udawane (deterministyczne z symbolu) ---
 function rnd(sym, k) { let h = 2166136261; for (const c of sym + k) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 10000) / 10000; }
 function mockQuote(sym) {
-  const r = k => rnd(sym, k), price = 20 + r('p') * 300, eps = price / (6 + r('pe') * 30) * (r('neg') < 0.08 ? -1 : 1), bvps = price / (0.6 + r('pb') * 6);
-  return { symbol: sym, quoteType: 'EQUITY', shortName: sym + ' (test)', regularMarketPrice: price, epsTrailingTwelveMonths: eps, bookValue: bvps,
+  const r = k => rnd(sym, k), price = 100 + (sym.charCodeAt(0) % 7) * 60,   // jak udawane notowania (providers/yahoo.js)
+    eps = price / (6 + r('pe') * 30) * (r('neg') < 0.08 ? -1 : 1), bvps = price / (0.6 + r('pb') * 6);
+  return { symbol: sym, quoteType: /^(SPY|QQQ|DIA|IWM)$/.test(sym) ? 'ETF' : 'EQUITY', shortName: sym + ' (test)', regularMarketPrice: price, epsTrailingTwelveMonths: eps, bookValue: bvps,
     trailingPE: eps > 0 ? price / eps : undefined, priceToBook: price / bvps, sharesOutstanding: 1e9 * (0.2 + r('sh') * 5), trailingAnnualDividendYield: r('dy') < 0.3 ? 0 : r('dy') * 0.05,
     marketCap: price * 1e9, fiftyTwoWeekLow: price * 0.75, fiftyTwoWeekHigh: price * 1.3 };
 }
@@ -91,7 +92,7 @@ const cached = () => S.last;
 // pełny skan; extra = symbole dodatkowe (lista użytkownika, portfel wartości)
 async function scan({ extra = [], opt = {}, force = false, onProgress = () => {} } = {}) {
   if (S.busy) return S.busy;
-  if (!force && S.last && Date.now() - S.last.t < TTL && extra.every(s => S.last.list.some(x => x.sym === s))) return S.last;
+  if (!force && S.last && Date.now() - S.last.t < TTL && extra.every(s => S.last.list.some(x => x.sym === s) || (S.last.missing || []).includes(s))) return S.last;
   S.busy = (async () => {
     onProgress('lista spółek');
     const fromScreens = (await Promise.all(SCREENS.map(screen))).flat();
@@ -107,7 +108,8 @@ async function scan({ extra = [], opt = {}, force = false, onProgress = () => {}
     const det = await pool(todo, CONC, async f => { try { const s = await summary(f.sym); return addSummary(f, s); } catch { return f; } finally { if (++done % 10 === 0) onProgress(`szczegóły ${done}/${todo.length}`); } });
     const bySym = Object.fromEntries(det.map(f => [f.sym, f]));
     list = model.rank(list.map(f => model.evaluate(bySym[f.sym] || f, opt)));
-    S.last = { t: Date.now(), list, count: syms.length, detailed: det.length, source: MOCK() ? 'Yahoo Finance (dane testowe)' : 'Yahoo Finance' };
+    const missing = extra.map(s => s.toUpperCase()).filter(s => !list.some(f => f.sym === s));   // np. ETF-y — bez wyceny, nie skanujemy ich ponownie
+    S.last = { t: Date.now(), list, missing, count: syms.length, detailed: det.length, source: MOCK() ? 'Yahoo Finance (dane testowe)' : 'Yahoo Finance' };
     if (S.file) try { require('fs').writeFileSync(S.file, JSON.stringify(S.last)); } catch {}
     return S.last;
   })();

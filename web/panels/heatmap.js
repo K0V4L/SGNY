@@ -135,7 +135,7 @@
       }
       // legenda
       if (w > 360) {
-        ctx.textAlign = 'right'; ctx.fillStyle = C.dim; ctx.fillText('tło = |score|', w - pad, fy + 2);
+        ctx.textAlign = 'right'; ctx.fillStyle = C.dim; ctx.fillText('tło = |ocena value|', w - pad, fy + 2);
       }
       ctx.textAlign = 'left';
     }

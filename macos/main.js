@@ -51,6 +51,7 @@ ipcMain.handle('sg:keys:set', (e, d) => {
   if (d && d.limits) { for (const [id, L] of Object.entries(d.limits)) if (feed.PROVIDERS[id]) cfg.limits[id] = { ...(cfg.limits[id] || {}), ...L }; save(); }
   if (ok && win) setTimeout(load, 300); // przeładuj, żeby nowy klucz od razu zadziałał
   if (ok && brokerWin) brokerWin.webContents.send('sg:broker:changed');
+  if (ok) setTimeout(pushAccount, 1500);
   return ok;
 });
 ipcMain.handle('sg:keys:open', (e, url) => { if (/^https:\/\/(eodhd\.com|twelvedata\.com|stooq\.com|app\.alpaca\.markets|alpaca\.markets)\//.test(url)) shell.openExternal(url); });
@@ -205,6 +206,7 @@ function setBroker(mode) {
   }
   cfg.broker = mode; save(); buildMenu();
   if (brokerWin) { brokerWin.setTitle(brokerTitle()); brokerWin.webContents.send('sg:broker:changed'); }
+  pushAccount();
 }
 // automat: sygnały z danych na żywo → zlecenia na koncie papierowym (broker/auto.js)
 const auto = createAuto({ settings: () => cfg.auto, mode: () => cfg.broker, keys: alpacaKeys, api: alpaca,
@@ -268,6 +270,19 @@ ipcMain.handle('sg:broker:close', (e, sym) => brokerCall(e, async () => {
   return { order: await alpaca.close(cfg.broker, alpacaKeys(cfg.broker), sym) };
 }));
 ipcMain.handle('sg:broker:keys', e => { if (fromBroker(e)) openKeysWindow(); });
+// panel „Portfel” na stronie: kapitał konta Alpaca (gdy są klucze bieżącego trybu), odświeżany co 15 s
+let acctBusy = false;
+async function pushAccount() {
+  if (!win || win.isDestroyed() || acctBusy) return;
+  const mode = cfg.broker, k = alpacaKeys(mode);
+  const send = x => { if (win && !win.isDestroyed()) win.webContents.send('sg:broker:account', x); };
+  if (!k) return send(null);
+  acctBusy = true;
+  try { const [a, p] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k)]); send({ mode, ...a, positions: p.length, t: Date.now() }); }
+  catch (e) { send({ mode, error: String(e && e.message || e).slice(0, 160), t: Date.now() }); }
+  finally { acctBusy = false; }
+}
+app.whenReady().then(() => { const t = setInterval(pushAccount, 15000); t.unref && t.unref(); });
 ipcMain.handle('sg:broker:auto', (e, on) => { if (fromBroker(e)) setAuto({ on: !!on }); return cfg.auto.on; });
 ipcMain.handle('sg:broker:mode', (e, m) => { if (fromBroker(e)) setBroker(m === 'live' ? 'live' : 'paper'); return cfg.broker; });
 
@@ -304,7 +319,7 @@ function create() {
   win.on('page-title-updated', e => e.preventDefault()); // tytuł okna zawsze „Signal Grid US”
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
-  win.webContents.on('did-finish-load', () => win.webContents.executeJavaScript(HOOK).catch(() => {}));
+  win.webContents.on('did-finish-load', () => { win.webContents.executeJavaScript(HOOK).catch(() => {}); setTimeout(pushAccount, 800); });
   win.webContents.on('console-message', (...a) => {
     const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
     if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }
@@ -323,6 +338,7 @@ function create() {
     if (process.env.SG_SMOKE_LAYOUT) { await page("Layout.saveAs('Test A')"); await new Promise(r => setTimeout(r, 400)); const v = Menu.getApplicationMenu().items.find(i => i.label === 'Widok').submenu.items; console.log('LAYOUT_MENU', v.map(i => i.label + (i.submenu ? '[' + i.submenu.items.map(x => x.label).join(',') + ']' : '')).join(' | ')); }
     if (process.env.SG_SMOKE_FIT) { fitToScreen(); await new Promise(r => setTimeout(r, 800)); console.log('FIT', JSON.stringify(win.getBounds()), JSON.stringify(screen.getPrimaryDisplay().workArea), await win.webContents.executeJavaScript('JSON.stringify({fit:Layout.fit,docH:document.documentElement.scrollHeight,winH:innerHeight})')); await win.webContents.capturePage().then(i => fs.writeFileSync('/tmp/fit.png', i.toPNG())); fitToScreen(); await new Promise(r => setTimeout(r, 500)); console.log('UNFIT', JSON.stringify(win.getBounds())); }
     if (process.env.SG_SMOKE_KEYS) { openKeysWindow(); await new Promise(r => setTimeout(r, 2500)); fs.writeFileSync('/tmp/keys.png', (await keysWin.webContents.capturePage()).toPNG()); console.log('KEYS', await keysWin.webContents.executeJavaScript('document.getElementById("s-twelvedata").textContent+" | "+document.getElementById("d-twelvedata").value+"/"+document.getElementById("m-twelvedata").value')); }
+    if (process.env.SG_SMOKE_ACCOUNT) { for (const [i, eq] of [100000, 100120.5, 100342.25].entries()) { win.webContents.send('sg:broker:account', { mode: 'paper', equity: eq, lastEquity: 100000, cash: 97500, buyingPower: 195000, positions: 2, t: Date.now() }); await new Promise(r => setTimeout(r, 700)); } await new Promise(r => setTimeout(r, 1500)); }
     if (process.env.SG_SMOKE_BROKER) { openBrokerWindow(); await new Promise(r => setTimeout(r, 2500)); fs.writeFileSync('/tmp/broker.png', (await brokerWin.webContents.capturePage()).toPNG()); console.log('BROKER', await brokerWin.webContents.executeJavaScript('document.getElementById("msg").textContent+" | "+document.getElementById("mode").textContent+" | "+document.getElementById("sym-list").children.length')); }
     if (process.env.SG_SMOKE_FOCUS) { await page("[...document.querySelectorAll('.mdTab')][3].click()"); await new Promise(r => setTimeout(r, 3000)); console.log('FOCUS', await page('JSON.stringify({focus:SIM.focus,hist:document.querySelector(".hs-root select").value})')); }
     if (process.env.SG_SMOKE_WATCH) { await page("Watch.open();document.querySelector('.wl input').value='am';document.querySelector('.wl input').dispatchEvent(new Event('input'))"); await new Promise(r => setTimeout(r, 1200)); }

@@ -56,9 +56,22 @@
     return cx - x;
   }
 
+  // konto Alpaca (z procesu głównego): gdy jest, panel pokazuje prawdziwy stan konta zamiast portfela symulacji
+  let acct = null, acctHist = [], hdrEm = null;
+  function onAccount(a) {
+    if (!a || a.error || !(a.equity > 0)) { if (!a || !a.error) { acct = null; acctHist = []; } else if (acct) acct.error = a.error; setHdr(); return; }
+    if (acct && acct.mode !== a.mode) acctHist = [];
+    if (!acctHist.length && a.lastEquity > 0) acctHist.push(a.lastEquity);
+    acctHist.push(a.equity); if (acctHist.length > 360) acctHist.shift();
+    acct = a; setHdr();
+  }
+  function setHdr() { if (hdrEm) hdrEm.textContent = acct ? (acct.mode === 'live' ? 'Alpaca · NA ŻYWO' : 'Alpaca · papierowe') : 'sesja'; }
+
   Panels.register('wallet', {
     init(body, SIM) {
       Sm = SIM;
+      hdrEm = body.parentElement && body.parentElement.querySelector('header em');
+      if (window.sgData && window.sgData.onAccount) window.sgData.onAccount(onAccount);
       G = UI.canvas(body);
       st.pnl = SIM.equity - SIM.startCapital;
       st.pnlCol = st.pnl >= 0 ? 1 : 0;
@@ -81,19 +94,23 @@
       const pad = 12, W = w - pad * 2;
       const compact = h < 300;
 
-      // ---------- GÓRA: licznik PnL ----------
-      const target = S.equity - S.startCapital;
+      // widok: konto Alpaca (kapitał, wynik dnia) albo portfel symulacji (PnL sesji)
+      const V = acct ? { equity: acct.equity, start: acct.lastEquity || acct.equity, hist: acctHist, label: (acct.mode === 'live' ? 'ALPACA NA ŻYWO · DZIŚ' : 'ALPACA PAPIEROWE · DZIŚ') }
+                     : { equity: S.equity, start: S.startCapital, hist: S.equityHist, label: 'PnL SESJI' };
+      // ---------- GÓRA: licznik (konto Alpaca: kapitał; symulacja: PnL) ----------
+      const target = acct ? V.equity : S.equity - S.startCapital;
       st.pnl = lerp(st.pnl, target, 1 - Math.exp(-dt * 4));
       if (Math.abs(st.pnl - target) < 0.005) st.pnl = target;
-      st.pnlCol = lerp(st.pnlCol, st.pnl >= 0 ? 1 : 0, k);
+      const dayPnl = V.equity - V.start;
+      st.pnlCol = lerp(st.pnlCol, (acct ? dayPnl : st.pnl) >= 0 ? 1 : 0, k);
       const pc = mix(SELL, BUY, st.pnlCol);
       st.flash = Math.max(0, st.flash - dt * 1.6);
 
       ctx.font = `600 10px ${MONO}`; ctx.fillStyle = C.dim; ctx.textBaseline = 'alphabetic';
-      ctx.fillText('PnL SESJI', pad, 20);
-      const pct = target / S.startCapital * 100;
+      ctx.fillText(V.label, pad, 20);
+      const pct = dayPnl / V.start * 100;
       ctx.fillStyle = rgba(pc, 0.9);
-      ctx.fillText((pct >= 0 ? '+' : '') + pct.toFixed(3) + '%', pad + ctx.measureText('PnL SESJI  ').width, 20);
+      ctx.fillText((acct ? UI.sgnUsd(dayPnl, 2) + ' ' : '') + (pct >= 0 ? '+' : '') + pct.toFixed(acct ? 2 : 3) + '%', pad + ctx.measureText(V.label + '  ').width, 20);
 
       const big = clamp(Math.min(w / 12, compact ? 26 : 32), 18, 34);
       const by = 22 + big;
@@ -105,7 +122,8 @@
         g.addColorStop(1, st.flashCol + '00');
         ctx.fillStyle = g; ctx.fillRect(-160, -160, 320, 320); ctx.restore();
       }
-      const tw = drawOdometer(ctx, pad, by, st.pnl, big, rgba(pc, 1));
+      const tw = acct ? (ctx.font = `700 ${big}px ${MONO}`, ctx.fillStyle = C.ink, ctx.fillText(UI.fmtUsd(st.pnl, 2), pad, by), 0)
+                      : drawOdometer(ctx, pad, by, st.pnl, big, rgba(pc, 1));
 
       // odpływające „+$xx”
       for (let i = st.floats.length - 1; i >= 0; i--) {
@@ -130,7 +148,13 @@
       st.winR = lerp(st.winR, sx.closed ? sx.wins / sx.closed : 0, k);
       const bs = sx.buy + sx.sell;
       st.buyR = lerp(st.buyR, bs ? sx.buy / bs : 0.5, k);
-      const cells = [
+      const cells = acct ? [
+        ['GOTÓWKA', UI.fmtUsd(acct.cash, 0), C.ink],
+        ['SIŁA NABYW.', UI.fmtUsd(acct.buyingPower, 0), C.ink],
+        ['POZYCJE', String(acct.positions || 0), C.ink],
+        ['SYGNAŁY', String(sx.buy + sx.sell), C.ink],
+        ['STAN', acct.error ? 'błąd: ' + acct.error.slice(0, 18) : new Date(acct.t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }), acct.error ? C.sell : C.dim],
+      ] : [
         ['KAPITAŁ', UI.fmtUsd(S.equity, 0), C.ink],
         ['ZREALIZ.', UI.sgnUsd(S.realized, 2), S.realized >= 0 ? C.buy : C.sell],
         ['SKUTECZN.', (st.winR * 100).toFixed(1) + '%', C.ink],
@@ -144,7 +168,7 @@
         const cx = pad + (i % cols) * cwid, cy = y0 + Math.floor(i / cols) * rowH;
         ctx.font = `10px ${MONO}`; ctx.fillStyle = C.dim; ctx.fillText(cells[i][0], cx, cy + 10);
         ctx.font = `600 ${w < 340 ? 11 : 12}px ${MONO}`; ctx.fillStyle = cells[i][2]; ctx.fillText(cells[i][1], cx, cy + 25);
-        if (i === 2) { // mini pasek skuteczności
+        if (i === 2 && !acct) { // mini pasek skuteczności
           ctx.fillStyle = C.grid; ctx.fillRect(cx, cy + 28, cwid - 12, 2);
           ctx.fillStyle = C.cyan; ctx.fillRect(cx, cy + 28, (cwid - 12) * st.winR, 2);
         }
@@ -167,19 +191,20 @@
       y0 += compact ? rowH + 26 : rowH * 2 + 10;
 
       // ---------- ŚRODEK: krzywa kapitału ----------
-      const barsH = compact ? 0 : clamp((h - y0) * 0.26, 44, 80);
+      const noBars = compact || !!acct; // słupki zamkniętych pozycji są z symulacji — przy koncie Alpaca ich nie pokazujemy
+      const barsH = noBars ? 0 : clamp((h - y0) * 0.26, 44, 80);
       const ddH = compact ? 16 : 24;
-      const eqTop = y0 + 4, eqBot = h - (compact ? 4 : barsH + 14) - ddH - 6 - 14;
+      const eqTop = y0 + 4, eqBot = h - (noBars ? 4 : barsH + 14) - ddH - 6 - 14;
       const eqH = Math.max(30, eqBot - eqTop);
-      const E = S.equityHist, n = Math.min(E.length, 360), off = E.length - n;
+      const E = V.hist, n = Math.min(E.length, 360), off = E.length - n;
       // zakres
       let mn = Infinity, mx = -Infinity;
       for (let i = off; i < E.length; i++) { const v = E[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
-      const padV = Math.max((mx - mn) * 0.12, S.startCapital * 0.0004);
+      const padV = Math.max((mx - mn) * 0.12, V.start * 0.0004);
       if (!st.init) { st.lo = mn - padV; st.hi = mx + padV; st.init = true; }
       st.lo = lerp(st.lo, mn - padV, k); st.hi = lerp(st.hi, mx + padV, k);
       const Y = v => eqTop + (1 - (v - st.lo) / (st.hi - st.lo)) * eqH;
-      const frac = clamp((now - st.lastTickAt) / S.tickMs, 0, 1);
+      const frac = acct ? 1 : clamp((now - st.lastTickAt) / S.tickMs, 0, 1);
       const x1 = pad + W, dx = W / Math.max(1, n - 2);
       const X = i => x1 + (1 - frac) * dx - (E.length - 1 - i) * dx;
 
@@ -187,8 +212,8 @@
       ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
       for (let g = 0; g <= 3; g++) { const gy = Math.round(eqTop + eqH * g / 3) + 0.5; ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(x1, gy); ctx.stroke(); }
       // linia kapitału startowego
-      if (S.startCapital > st.lo && S.startCapital < st.hi) {
-        const ys = Y(S.startCapital);
+      if (V.start > st.lo && V.start < st.hi) {
+        const ys = Y(V.start);
         ctx.setLineDash([2, 4]); ctx.strokeStyle = C.dim; ctx.beginPath(); ctx.moveTo(pad, ys); ctx.lineTo(x1, ys); ctx.stroke(); ctx.setLineDash([]);
         ctx.font = `10px ${MONO}`; ctx.fillStyle = C.dim; ctx.fillText('start', pad + 2, ys - 3);
       }
@@ -258,7 +283,7 @@
       ctx.fillStyle = C.warn + 'cc'; ctx.textAlign = 'right'; ctx.fillText('- - szczyt', x1 - 4, eqTop + 11 + (ly < eqTop + 16 ? 14 : 0)); ctx.textAlign = 'left';
 
       // ---------- DÓŁ: słupki PnL ostatnich zamknięć ----------
-      if (!compact) {
+      if (!noBars) {
         if (sx.closed !== st.lastClosed) { st.lastClosed = sx.closed; st.barGrow = 0; }
         st.barGrow = Math.min(1, st.barGrow + dt * 2.5);
         const P = S.pnlHist, m = Math.min(40, P.length), po = P.length - m;

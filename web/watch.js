@@ -21,6 +21,9 @@ const Watch=(()=>{
 .wl li button{width:28px;height:28px;border-radius:6px;border:1px solid var(--line);background:#111827;color:var(--ink);cursor:pointer;font:14px var(--sans)}
 .wl li button:disabled{opacity:.3;cursor:default}.wl li .x:hover{color:var(--sell)}
 .wl .cnt{color:var(--dim);font-size:11px}.wl .warn{color:var(--warn);font-size:11px;min-height:14px}
+.wl .pop{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.wl .pop>span{color:var(--dim);font-size:11px;margin-right:2px}
+.wl .pop button{font:600 11px var(--mono);color:var(--ink);background:#111827;border:1px solid var(--line);border-radius:999px;padding:4px 9px;min-height:26px;cursor:pointer}
+.wl .pop button:hover{border-color:var(--acc)}.wl .pop button:disabled{opacity:.35;cursor:default}
 .wl .row{display:flex;gap:8px;justify-content:flex-end;align-items:center}
 .wl .row .l{margin-right:auto}
 .wl .row button{font:600 13px var(--mono);color:var(--ink);background:#111827;border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;min-height:36px}
@@ -36,6 +39,8 @@ const Watch=(()=>{
       <button type="button" data-down="${i}" ${i<list.length-1?'':'disabled'} aria-label="Przesuń ${esc(x.sym)} niżej" title="Niżej">↓</button>
       <button type="button" class="x" data-del="${i}" ${list.length>WATCH.MIN?'':'disabled'} aria-label="Usuń ${esc(x.sym)}" title="Usuń">×</button></li>`).join('');
     $('.cnt').textContent=`${list.length} z ${WATCH.MAX} (najmniej ${WATCH.MIN}) · pierwsza spółka jest domyślna w panelach`;
+    $('.pop').innerHTML='<span>Popularne:</span>'+WATCH.POPULAR.map((x,i)=>{const on=list.some(y=>y.sym===x.sym);
+      return `<button type="button" data-pop="${i}" ${on||list.length>=WATCH.MAX?'disabled':''} title="${esc(on?x.sym+' już jest na liście':'Dodaj '+x.name)}">${esc(x.tag?x.tag+" · "+x.sym:x.sym)}</button>`}).join('');
     const same=list.map(x=>x.sym).join()===SYMBOLS.join();
     $('[type=submit]').disabled=same||list.length<WATCH.MIN;
     $('input').disabled=list.length>=WATCH.MAX; $('input').placeholder=list.length>=WATCH.MAX?`Limit ${WATCH.MAX} spółek — usuń którąś, aby dodać`:(window.sgData?'Szukaj: nazwa lub ticker (np. AMD, Coca-Cola, SPY)':'Wpisz ticker (np. AMD) i Enter');
@@ -68,8 +73,9 @@ const Watch=(()=>{
     const s=document.createElement('style');s.textContent=css;document.head.appendChild(s);
     dlg=document.createElement('div');dlg.className='wl';dlg.hidden=true;
     dlg.innerHTML=`<form><h2>Spółki do śledzenia</h2>
-      <p>Wybierz akcje lub ETF-y z giełd USA. Dla każdej aplikacja pobiera notowania i liczy sygnały KUP/SPRZEDAJ. Zapis uruchamia nową sesję papierową.</p>
+      <p>Wybierz akcje lub ETF-y z giełd USA. Indeksy (S&amp;P 500, NASDAQ, Dow Jones, Russell 2000) dodasz jako ETF-y, którymi da się handlować. Dla każdej aplikacja pobiera notowania i liczy sygnały KUP/SPRZEDAJ. Zapis uruchamia nową sesję papierową.</p>
       <div class="srch"><input type="search" autocomplete="off" spellcheck="false" aria-label="Szukaj spółki"><div class="res" hidden></div></div>
+      <div class="pop" role="group" aria-label="Popularne akcje i indeksy"></div>
       <div class="warn" role="status"></div><ol></ol><div class="cnt"></div>
       <div class="row"><button type="button" class="l" data-def>Przywróć domyślne</button><button type="button" data-x>Anuluj</button><button type="submit">Zapisz i przeładuj</button></div></form>`;
     document.body.appendChild(dlg);
@@ -79,6 +85,7 @@ const Watch=(()=>{
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!results.length)return;e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+results.length)%results.length;showResults()}
       else if(e.key==='Enter'){e.preventDefault();if(results[sel])add(results[sel]);else if(!window.sgData)search(inp.value).then(()=>add(results[0]))}
       else if(e.key==='Escape'&&!$('.res').hidden){e.stopPropagation();results=[];showResults()}});
+    $('.pop').addEventListener('click',e=>{const b=e.target.closest('[data-pop]');if(b&&!b.disabled)add(WATCH.POPULAR[+b.dataset.pop])});
     $('.res').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b)add(results[+b.dataset.add])});
     $('ol').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
       const d=b.dataset;

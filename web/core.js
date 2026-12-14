@@ -18,17 +18,22 @@ const fmtUsd=(x,d=2)=>(x<0?'-$':'$')+fmt(Math.abs(x),d);
 const sgnUsd=(x,d=2)=>(x>=0?'+$':'-$')+fmt(Math.abs(x),d);
 
 /* Obserwowane spółki: lista użytkownika z localStorage ('sg-symbols-v1' = [{sym,name,px}]), edytowana w oknie „Spółki” (web/watch.js).
-   Domyślnie 6 dużych spółek. Kolory przydzielane po kolei z palety, px = ostatnia znana cena (start symulacji). */
+   Domyślnie 6 dużych spółek + ETF-y na S&P 500 (SPY) i Nasdaq-100 (QQQ). POPULAR = szybkie dodawanie w oknie „Spółki”. Kolory przydzielane po kolei z palety, px = ostatnia znana cena (start symulacji). */
 const WATCH=(()=>{
   const KEY='sg-symbols-v1', MIN=3, MAX=12, RE=/^[A-Z0-9.\-^=]{1,15}$/;
   const DEF=[{sym:'AAPL',name:'Apple',px:242.1},{sym:'MSFT',name:'Microsoft',px:478.3},{sym:'NVDA',name:'NVIDIA',px:182.6},
-    {sym:'TSLA',name:'Tesla',px:412.4},{sym:'AMZN',name:'Amazon',px:231.8},{sym:'META',name:'Meta Platforms',px:652.9}];
+    {sym:'TSLA',name:'Tesla',px:412.4},{sym:'AMZN',name:'Amazon',px:231.8},{sym:'META',name:'Meta Platforms',px:652.9},
+    {sym:'SPY',name:'S&P 500 (ETF SPY)',px:680},{sym:'QQQ',name:'Nasdaq-100 (ETF QQQ)',px:610}];
+  // indeksów (^GSPC, ^IXIC) nie da się kupić w Alpace, więc S&P 500, Nasdaq, Dow i Russell są jako ETF-y, które je odwzorowują
+  const POPULAR=[{sym:'SPY',name:'S&P 500 (ETF SPY)',tag:'S&P 500'},{sym:'QQQ',name:'Nasdaq-100 (ETF QQQ)',tag:'NASDAQ'},{sym:'DIA',name:'Dow Jones (ETF DIA)',tag:'Dow Jones'},{sym:'IWM',name:'Russell 2000 (ETF IWM)',tag:'Russell 2000'},
+    {sym:'AAPL',name:'Apple'},{sym:'TSLA',name:'Tesla'},{sym:'NVDA',name:'NVIDIA'},{sym:'MSFT',name:'Microsoft'},{sym:'AMZN',name:'Amazon'},{sym:'META',name:'Meta Platforms'},
+    {sym:'GOOGL',name:'Alphabet (Google)'},{sym:'AMD',name:'Advanced Micro Devices'},{sym:'NFLX',name:'Netflix'},{sym:'PLTR',name:'Palantir'},{sym:'AVGO',name:'Broadcom'},{sym:'JPM',name:'JPMorgan Chase'}];
   const PALETTE=['#c9d1e0','#4cc9f0','#37e2a6','#ff5d73','#f7a93b','#8f7bff','#ff9ecb','#ffcc4d','#5eead4','#a3e635','#fb923c','#60a5fa'];
   const clean=l=>{const seen=new Set(),out=[];for(const x of Array.isArray(l)?l:[]){const s=String(x&&x.sym||'').toUpperCase();
     if(!RE.test(s)||seen.has(s))continue;seen.add(s);out.push({sym:s,name:String(x.name||s).slice(0,60),px:+x.px>0?+x.px:0})}return out.slice(0,MAX)};
   const load=()=>{try{const l=clean(JSON.parse(localStorage.getItem(KEY)));if(l.length>=MIN)return l}catch(e){}return DEF.map(x=>({...x}))};
   const list=load();
-  return {KEY,MIN,MAX,RE,DEF,PALETTE,list,clean,
+  return {KEY,MIN,MAX,RE,DEF,POPULAR,PALETTE,list,clean,
     save(l){l=clean(l);if(l.length<MIN)return false;try{localStorage.setItem(KEY,JSON.stringify(l));return true}catch(e){return false}},
     // zapamiętaj nazwy i ostatnie ceny (żeby symulacja i nazwy startowały z sensownych wartości)
     remember(assets){try{const l=list.map(x=>{const a=assets.find(a=>a.sym===x.sym);return a?{...x,px:+a.price.toPrecision(6)||x.px,name:a.name&&a.name!==x.sym?a.name:x.name}:x});

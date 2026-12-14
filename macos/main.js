@@ -125,7 +125,7 @@ function buildMenu() {
       { label: 'Kwota jednego zakupu', submenu: [100, 250, 500, 1000, 2500].map(v => ({ label: '$' + v, type: 'radio', checked: cfg.auto.usd === v, click: () => setAuto({ usd: v }) })) },
       { label: 'Maks. pozycja w jednej spółce', submenu: [500, 1000, 2000, 5000, 10000].map(v => ({ label: '$' + v, type: 'radio', checked: cfg.auto.maxPerSym === v, click: () => setAuto({ maxPerSym: v }) })) },
       { label: 'Minimalna pewność sygnału', submenu: [0.6, 0.7, 0.8, 0.9].map(v => ({ label: Math.round(v * 100) + '%', type: 'radio', checked: cfg.auto.minConf === v, click: () => setAuto({ minConf: v }) })) },
-      { label: 'Maks. zleceń automatu dziennie', submenu: [5, 10, 20, 50].map(v => ({ label: String(v), type: 'radio', checked: cfg.auto.maxPerDay === v, click: () => setAuto({ maxPerDay: v }) })) },
+      { label: 'Maks. zakupów automatu dziennie', submenu: [5, 10, 20, 50].map(v => ({ label: String(v), type: 'radio', checked: cfg.auto.maxPerDay === v, click: () => setAuto({ maxPerDay: v }) })) },
       { type: 'separator' },
       { label: 'Klucze Alpaca: menu Dane → Klucze API (⌘K)', enabled: false }
     ] },
@@ -225,7 +225,7 @@ function setAuto(upd) {
   if (upd.on && cfg.broker !== 'paper') upd.on = false;
   if (upd.on && !cfg.auto.on) {
     const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Włącz automat', 'Anuluj'], defaultId: 0, cancelId: 1, message: 'Włączyć automatyczne zlecenia z sygnałów?',
-      detail: `Tylko konto papierowe Alpaca (wirtualne pieniądze), tylko w trakcie sesji i tylko dla danych na żywo.\nKUP: zakup za $${cfg.auto.usd}, najwyżej $${cfg.auto.maxPerSym} w jednej spółce. SPRZEDAJ: zamknięcie pozycji.\nPewność od ${Math.round(cfg.auto.minConf * 100)}%, najwyżej ${cfg.auto.maxPerDay} zleceń dziennie. Ustawienia: menu Handel.` });
+      detail: `Tylko konto papierowe Alpaca (wirtualne pieniądze), tylko w trakcie sesji i tylko dla danych na żywo.\nKUP (cena mocno poniżej średniej z 2 h): zakup za $${cfg.auto.usd}, najwyżej $${cfg.auto.maxPerSym} w jednej spółce.\nSPRZEDAJ: zamknięcie pozycji — stop-loss −1%, take-profit +2%, powrót do średniej, po 2 h albo 5 min przed końcem sesji.\nPewność od ${Math.round(cfg.auto.minConf * 100)}%, najwyżej ${cfg.auto.maxPerDay} zakupów dziennie. Ustawienia: menu Handel.` });
     if (r !== 0) upd.on = false;
   }
   cfg.auto = { ...cfg.auto, ...upd }; save(); buildMenu();

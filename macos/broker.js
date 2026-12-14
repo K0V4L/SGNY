@@ -8,7 +8,8 @@ const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
 const STATUS = { new: 'przyjęte', accepted: 'przyjęte', pending_new: 'wysyłane', partially_filled: 'częściowo', filled: 'wykonane', canceled: 'anulowane',
   expired: 'wygasłe', rejected: 'odrzucone', pending_cancel: 'anulowanie…', replaced: 'zastąpione', held: 'wstrzymane', done_for_day: 'koniec dnia', stopped: 'zatrzymane', suspended: 'zawieszone' };
 const OPEN = new Set(['new', 'accepted', 'pending_new', 'partially_filled', 'held', 'accepted_for_bidding']);
-let side = 'buy', mode = 'paper', prices = {}, busy = false, timer = null;
+const GONE = new Set(['canceled', 'expired', 'replaced']);
+let lastState = null, side = 'buy', mode = 'paper', prices = {}, busy = false, timer = null;
 
 function msg(t, kind) { $('msg').textContent = t || ''; $('msg').className = kind || ''; }
 function cell(tr, text, c) { const td = document.createElement('td'); td.textContent = text; if (c) td.className = c; tr.appendChild(td); return td; }
@@ -43,8 +44,11 @@ function render(s) {
   }
   renderAuto(s.auto || {});
   const ord = $('ord'); ord.textContent = '';
-  if (!s.orders.length) { const tr = ord.insertRow(); const td = cell(tr, 'Brak zleceń.', 'empty'); td.colSpan = 8; }
-  for (const o of s.orders) {
+  // filtr: Alpaca nie pozwala usuwać zleceń z historii, więc anulowane i wygasłe można tylko ukryć
+  const hide = $('hide-canceled').checked, list = hide ? s.orders.filter(o => !GONE.has(o.status)) : s.orders;
+  const nHidden = s.orders.length - list.length; $('hidden-n').textContent = nHidden ? `(ukryto ${nHidden})` : '';
+  if (!list.length) { const tr = ord.insertRow(); const td = cell(tr, nHidden ? 'Brak innych zleceń.' : 'Brak zleceń.', 'empty'); td.colSpan = 8; }
+  for (const o of list) {
     const tr = ord.insertRow();
     cell(tr, new Date(o.created).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
     const sc = cell(tr, o.sym); if (o.auto) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'AUTO'; t.title = 'złożone przez automat'; sc.appendChild(t); }
@@ -77,7 +81,7 @@ async function refresh(quiet) {
   if (!quiet) msg('Pobieram dane konta…');
   const s = await window.broker.state();
   if (!s.ok) { msg(s.error, 'err'); return; }
-  render(s);
+  lastState = s; render(s);
   if (!quiet || $('msg').className === 'err') msg(s.account ? `Zaktualizowano ${new Date().toLocaleTimeString('pl-PL')}` : '');
 }
 async function symbols() {
@@ -127,6 +131,8 @@ $('f').onsubmit = async e => {
     if (r && r.ok) msg(`Zlecenie ${r.order.side === 'buy' ? 'kupna' : 'sprzedaży'} ${r.order.sym} złożone (${STATUS[r.order.status] || r.order.status}).`, 'ok');
   } finally { $('go').disabled = false; }
 };
+$('hide-canceled').checked = localStorage.getItem('sg-hide-canceled') !== '0'; // domyślnie ukryte
+$('hide-canceled').onchange = () => { localStorage.setItem('sg-hide-canceled', $('hide-canceled').checked ? '1' : '0'); if (lastState) render(lastState); };
 $('refresh').onclick = () => { refresh(); symbols(); };
 $('openKeys').onclick = () => window.broker.keys();
 $('auto-sw').onclick = async () => { await window.broker.auto(!$('auto-sw').classList.contains('on')); refresh(true); };

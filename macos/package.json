@@ -4,10 +4,12 @@
   "version": "1.0.0",
   "description": "Sygnały kupna/sprzedaży dla akcji USA (notowania Yahoo Finance)",
   "main": "main.js",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "npm run prepare-app && electron .",
-    "build:mac": "npm run prepare-app && electron-packager . \"Signal Grid US\" --platform=darwin --arch=arm64,x64 --icon=icon.icns --out=out --overwrite --app-bundle-id=app.signalgrid.us --ignore=^/out",
+    "build:mac": "npm run prepare-app && electron-packager . \"Signal Grid US\" --platform=darwin --arch=arm64,x64 --icon=icon.icns --out=out --overwrite --app-bundle-id=app.signalgrid.us --ignore=^/out --ignore=^/test --ignore=^/fuses.mjs && node fuses.mjs out",
     "prepare-app": "mkdir -p app && ../web/build.sh $PWD/app/index.html && cp ../web/market.js app/market.js && cp ../web/value-model.js app/value-model.js",
     "test": "node --test test/*.test.js"
   },
@@ -15,7 +17,8 @@
     "yahoo-finance2": "4.0.6"
   },
   "devDependencies": {
-    "electron": "45.7.0",
-    "@electron/packager": "20.3.1"
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
   }
 }

@@ -8,7 +8,10 @@ const alpaca = require('./broker/alpaca');
 const valueData = require('./value/data');
 const { createValueAuto, DEFAULTS: VALUE_DEFAULTS } = require('./value/auto');
 const valueList = require('./value/list');
+const { isAppPage, lockWebContents } = require('./navigation');
 const path = require('path'), fs = require('fs');
+lockWebContents(app);
+const PAGE = path.join(__dirname, 'app', 'index.html');
 
 const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['alpaca', 'Alpaca (IEX)'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
 const POLL = [2, 5, 10, 15, 30]; // co ile sekund odpytywać (dostawcy z limitami mogą wymusić rzadziej)
@@ -55,6 +58,7 @@ ipcMain.handle('sg:data:poll', () => { feed.pollNow(); return true; });
 ipcMain.handle('sg:data:keys', () => feed.info().map(p => ({ id: p.id, label: p.label, needsKey: p.needsKey, hasKey: p.hasKey })));
 ipcMain.handle('sg:keys:info', () => [...feed.info(), ...['paper', 'live'].map(m => ({ id: 'alpaca_' + m, hasKey: !!alpacaKeys(m) }))]);
 ipcMain.handle('sg:keys:set', (e, d) => {
+  if (!keysWin || e.sender !== keysWin.webContents) return false; // tylko okno „Klucze API”
   const ok = d && d.keys && Object.keys(d.keys).length ? setKeys(d.keys) : true;
   if (d && d.limits) { for (const [id, L] of Object.entries(d.limits)) if (feed.PROVIDERS[id]) cfg.limits[id] = { ...(cfg.limits[id] || {}), ...L }; save(); }
   if (ok && win) setTimeout(load, 300); // przeładuj, żeby nowy klucz od razu zadziałał
@@ -65,7 +69,7 @@ ipcMain.handle('sg:keys:set', (e, d) => {
 ipcMain.handle('sg:keys:open', (e, url) => { if (/^https:\/\/(eodhd\.com|twelvedata\.com|stooq\.com|app\.alpaca\.markets|alpaca\.markets)\//.test(url)) shell.openExternal(url); });
 
 let win;
-function load() { win.loadFile(path.join(__dirname, 'app', 'index.html'), { hash: cfg.source }); }
+function load() { win.loadFile(PAGE, { hash: cfg.source }); }
 
 // Przejście na symulację przeładowuje stronę i czyści dane bieżącej sesji z pamięci — najpierw pytamy.
 const SIM_MSG = 'Przejść na symulację?';
@@ -402,7 +406,7 @@ function openTokenWindow() {
   tokenWin.on('closed', () => { tokenWin = null; });
 }
 ipcMain.handle('sg:token:has', () => !!updater.getToken());
-ipcMain.handle('sg:token:set', (e, t) => { const ok = updater.setToken(t); if (ok && t) setTimeout(() => updater.check({ manual: true }), 300); return ok; });
+ipcMain.handle('sg:token:set', (e, t) => { if (!tokenWin || e.sender !== tokenWin.webContents) return false; const ok = updater.setToken(t); if (ok && t) setTimeout(() => updater.check({ manual: true }), 300); return ok; });
 // status aktualizacji widoczny w oknie (dymek w prawym dolnym rogu)
 function showUpdate(U) {
   const v = app.getVersion(), q = JSON.stringify;
@@ -425,9 +429,10 @@ function create() {
   });
   win.on('page-title-updated', e => e.preventDefault()); // tytuł okna zawsze „Signal Grid US”
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (!isAppPage(url, PAGE)) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
   win.webContents.on('did-finish-load', () => { win.webContents.executeJavaScript(HOOK).catch(() => {}); setTimeout(pushAccount, 800); setTimeout(syncPanelList, 1500); });
   win.webContents.on('console-message', (...a) => {
+    if (!isAppPage(win.webContents.getURL(), PAGE)) return; // polecenia przyjmujemy tylko od własnej strony
     const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
     if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }
     else if (typeof msg === 'string' && msg.startsWith('SG_FIT ')) { const v = msg.slice(7) === '1'; if (v !== fitPanels) { fitPanels = v; buildMenu(); } }

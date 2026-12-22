@@ -3,6 +3,7 @@
 {
   // zakresy pobierania są w macos/yahoo.js (Yahoo trzyma świece 1m tylko z ~7 dni, 5m/15m z ~60 dni)
   const IV=[['1m',60],['5m',300],['15m',900],['1h',3600],['1d',86400],['1wk',604800]];
+  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const css=`
 .hs-root{position:absolute;inset:0;display:flex;flex-direction:column}
 .hs-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}
@@ -47,8 +48,8 @@
   function ema(arr,n){const k=2/(n+1),o=new Float64Array(arr.length);let e=arr[0]?arr[0].c:0;for(let i=0;i<arr.length;i++){e+=(arr[i].c-e)*k;o[i]=e}return o}
   function render(){
     stEl.innerHTML = st.loading?'ładowanie…':
-      st.src==='yahoo'?`<b>${st.from||'Yahoo Finance'}</b> · ${st.sym} · ${st.iv} · ${st.data.length} świec${st.note?` <span style="color:var(--warn)">· ${st.note}</span>`:''}`:
-      `<b style="color:var(--warn)">historia symulowana</b> · ${window.sgData?'źródło nie odpowiada: '+st.err:'historia działa tylko w aplikacji macOS'}`;
+      st.src==='yahoo'?`<b>${esc(st.from||'Yahoo Finance')}</b> · ${st.sym} · ${st.iv} · ${st.data.length} świec${st.note?` <span style="color:var(--warn)">· ${esc(st.note)}</span>`:''}`:
+      `<b style="color:var(--warn)">historia symulowana</b> · ${window.sgData?'źródło nie odpowiada: '+esc(st.err):'historia działa tylko w aplikacji macOS'}`;
     [...root.querySelectorAll('.hs-iv button')].forEach(b=>b.setAttribute('aria-pressed',b.dataset.iv===st.iv));
   }
   function geom(){
@@ -60,7 +61,7 @@
     init(body){
       if(!document.getElementById('hs-style')){const s=document.createElement('style');s.id='hs-style';s.textContent=css;document.head.appendChild(s)}
       root=document.createElement('div');root.className='hs-root';
-      root.innerHTML=`<div class="hs-bar"><select aria-label="Spółka">${SYMBOLS.map(k=>`<option value="${k}">${k} · ${NAMES[k]||k}</option>`).join('')}</select>
+      root.innerHTML=`<div class="hs-bar"><select aria-label="Spółka">${SYMBOLS.map(k=>`<option value="${k}">${esc(k)} · ${esc(NAMES[k]||k)}</option>`).join('')}</select>
         <div class="hs-iv" role="group" aria-label="Interwał">${IV.map(([k])=>`<button type="button" data-iv="${k}">${k}</button>`).join('')}</div>
         <button type="button" class="hs-reset" title="Pokaż najnowsze">⟲ teraz</button><span class="hs-st"></span></div>
         <div class="hs-cv"><div class="hs-ohlc"></div></div>`;

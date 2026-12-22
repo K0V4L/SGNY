@@ -4,11 +4,14 @@
 const { app, dialog, safeStorage, Notification } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
 const { spawn, execFile } = require('child_process');
+const crypto = require('crypto');
 
 const REPO = 'K0V4L/signal-grid-us';
 const API = `https://api.github.com/repos/${REPO}/releases/latest`;
 // Paczki w wydaniu: Signal-Grid-US-macOS-arm64.zip i Signal-Grid-US-macOS-x64.zip (z „Signal Grid US.app”).
 const ASSET = 'Signal-Grid-US-macOS-' + (process.arch === 'arm64' ? 'arm64' : 'x64');
+
+const BUNDLE = 'Signal Grid US.app';
 
 const tokenFile = () => path.join(app.getPath('userData'), 'token.bin');
 function getToken() {
@@ -41,8 +44,9 @@ async function check({ manual = false, auto = true } = {}) {
     if (r.status === 404 || r.status === 401) throw new Error(getToken() ? 'Token nie ma dostępu do repozytorium (sprawdź uprawnienie Contents: read).' : 'Repozytorium jest prywatne — ustaw token GitHub w menu Aktualizacje.');
     if (!r.ok) throw new Error('GitHub odpowiedział ' + r.status);
     const rel = await r.json();
-    const ver = rel.tag_name.replace(/^v/, '');
-    const asset = (rel.assets || []).find(a => a.name.includes(ASSET) && a.name.endsWith('.zip'));
+    const ver = String(rel.tag_name).replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(ver)) throw new Error('Nieprawidłowy numer wersji wydania.');
+    const asset = (rel.assets || []).find(a => a.name === ASSET + '.zip');
     U.latest = { ver, notes: rel.body || '', asset };
     if (!newer(ver, app.getVersion())) { set('current'); if (manual) dialog.showMessageBox({ message: `Masz najnowszą wersję (${app.getVersion()}).` }); return; }
     if (!asset) throw new Error(`Wydanie ${ver} nie ma paczki dla ${ASSET}.`);
@@ -54,15 +58,29 @@ async function check({ manual = false, auto = true } = {}) {
   }
 }
 
+// Paczka musi pochodzić z API GitHuba i mieć skrót SHA-256 podany w wydaniu; bez skrótu nie instalujemy
+function expectedDigest(asset) {
+  if (!String(asset.url).startsWith('https://api.github.com/')) throw new Error('Nieprawidłowy adres paczki aktualizacji.');
+  const m = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || '');
+  if (!m) throw new Error('Wydanie nie ma skrótu SHA-256 paczki.');
+  return m[1].toLowerCase();
+}
+
 async function download(asset, ver) {
+  const digest = expectedDigest(asset);
   set('downloading');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-grid-us-')), zip = path.join(dir, asset.name);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-grid-us-')), zip = path.join(dir, ASSET + '.zip');
   const r = await fetch(asset.url, { headers: headers({ Accept: 'application/octet-stream' }) }); // przekierowanie do CDN gubi nagłówek Authorization — tak ma być
   if (!r.ok) throw new Error('Pobieranie paczki: ' + r.status);
-  fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+  const data = Buffer.from(await r.arrayBuffer());
+  if (crypto.createHash('sha256').update(data).digest('hex') !== digest) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw new Error('Skrót SHA-256 paczki się nie zgadza. Aktualizacja odrzucona.');
+  }
+  fs.writeFileSync(zip, data);
   await new Promise((res, rej) => execFile('/usr/bin/ditto', ['-x', '-k', zip, dir], e => e ? rej(e) : res()));
-  const found = fs.readdirSync(dir).find(f => f.endsWith('.app'));
-  if (!found) throw new Error('Paczka nie zawiera aplikacji (.app)');
+  const found = fs.readdirSync(dir).find(f => f === BUNDLE);
+  if (!found) throw new Error(`Paczka nie zawiera ${BUNDLE}`);
   const appPath = path.join(dir, found);
   U.staged = { ver, appPath };
   set('ready');
@@ -88,7 +106,8 @@ function install(relaunch) {
     return false;
   }
   installing = true;
-  const sh = path.join(os.tmpdir(), 'signal-grid-us-update.sh');
+  // świeży, prywatny katalog: przewidywalna nazwa w tmp pozwalałaby podstawić dowiązanie
+  const sh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'signal-grid-us-update-')), 'update.sh');
   fs.writeFileSync(sh, `#!/bin/bash
 # czeka na zamknięcie aplikacji, podmienia bundle, podpisuje ad-hoc, opcjonalnie uruchamia
 while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
@@ -98,7 +117,7 @@ rm -rf "$OLD.old"
 xattr -cr "$DEST" 2>/dev/null
 codesign --force --deep --sign - "$DEST" 2>/dev/null
 ${relaunch ? 'open "$DEST"' : ''}
-`, { mode: 0o755 });
+`, { mode: 0o700, flag: 'wx' });
   spawn('/bin/bash', [sh, U.staged.appPath, target, target], { detached: true, stdio: 'ignore' }).unref();
   app.quit();
   return true;

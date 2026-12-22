@@ -84,6 +84,6 @@ Yahoo blokuje zapytania ze zwykłej przeglądarki, więc wersja web pokazuje sym
 
 Po każdym pushu (merge'u PR) do `main` workflow **Wydanie macOS** (`.github/workflows/release-macos.yml`) buduje paczki, podpisuje je ad-hoc i publikuje GitHub Release `v1.0.<numer>` z plikami `Signal-Grid-US-macOS-arm64.zip` i `Signal-Grid-US-macOS-x64.zip`.
 
-Aplikacja sprawdza najnowsze wydanie przy uruchomieniu i co 6 godzin (menu **Aktualizacje**). Nową wersję pobiera w tle i instaluje przy ponownym uruchomieniu albo zamknięciu: podmienia `Signal Grid US.app`, zdejmuje kwarantannę i podpisuje ad-hoc. Działa bez certyfikatu Apple.
+Aplikacja sprawdza najnowsze wydanie przy uruchomieniu i co 6 godzin (menu **Aktualizacje**). Nową wersję pobiera w tle i instaluje przy ponownym uruchomieniu albo zamknięciu: podmienia `Signal Grid US.app`, zdejmuje kwarantannę i podpisuje ad-hoc. Działa bez certyfikatu Apple. Paczka jest przyjmowana tylko wtedy, gdy jej skrót SHA-256 zgadza się ze skrótem podanym w wydaniu na GitHubie.
 
 Repozytorium jest prywatne, więc aplikacja potrzebuje tokenu: **Aktualizacje → Token GitHub…**. Wklej token *fine-grained* z dostępem tylko do `K0V4L/signal-grid-us` i uprawnieniem **Contents: Read-only**. Token jest szyfrowany w pęku kluczy macOS.

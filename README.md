@@ -87,3 +87,11 @@ Po każdym pushu (merge'u PR) do `main` workflow **Wydanie macOS** (`.github/wor
 Aplikacja sprawdza najnowsze wydanie przy uruchomieniu i co 6 godzin (menu **Aktualizacje**). Nową wersję pobiera w tle i instaluje przy ponownym uruchomieniu albo zamknięciu: podmienia `Signal Grid US.app`, zdejmuje kwarantannę i podpisuje ad-hoc. Działa bez certyfikatu Apple.
 
 Repozytorium jest prywatne, więc aplikacja potrzebuje tokenu: **Aktualizacje → Token GitHub…**. Wklej token *fine-grained* z dostępem tylko do `K0V4L/signal-grid-us` i uprawnieniem **Contents: Read-only**. Token jest szyfrowany w pęku kluczy macOS.
+
+## Bezpieczeństwo
+
+- `macos/security.js`: każdy kanał IPC przyjmuje wywołania tylko z głównej ramki okna, dla którego powstał, i tylko gdy jest w nim strona aplikacji. Okna nie mogą nawigować poza swoją stronę ani otwierać nowych okien.
+- `web/build.sh` dopisuje Content-Security-Policy z sumami SHA-256 wklejonych skryptów. Po każdej zmianie skryptu trzeba zbudować stronę od nowa. Tekst od dostawców danych trafia do HTML tylko przez `esc()`.
+- `macos/updater.js` instaluje paczkę tylko z wydań właściciela repozytorium i tylko przy zgodnej sumie SHA-256 z API GitHuba. To chroni przed podmianą w transporcie, ale nie przed przejęciem konta GitHub, bo paczki nie mają podpisu Developer ID.
+- `macos/fuses.mjs` wyłącza w paczkach `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` i `--inspect`.
+- Wydanie: zadanie `build` ma tylko odczyt repozytorium, publikuje osobne zadanie `publish`.

@@ -4,6 +4,7 @@
 const { app, dialog, safeStorage, Notification } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
 const { spawn, execFile } = require('child_process');
+const { assetUrlAllowed, digestOk } = require('./security');
 
 const REPO = 'K0V4L/signal-grid-us';
 const API = `https://api.github.com/repos/${REPO}/releases/latest`;
@@ -17,7 +18,7 @@ function getToken() {
 function setToken(t) {
   try { if (!t) { fs.rmSync(tokenFile(), { force: true }); return true; }
     if (!safeStorage.isEncryptionAvailable()) return false;
-    fs.writeFileSync(tokenFile(), safeStorage.encryptString(t.trim())); return true; } catch { return false; }
+    fs.writeFileSync(tokenFile(), safeStorage.encryptString(t.trim()), { mode: 0o600 }); return true; } catch { return false; }
 }
 
 // porównanie wersji "1.0.12" vs "1.0.9"
@@ -56,10 +57,13 @@ async function check({ manual = false, auto = true } = {}) {
 
 async function download(asset, ver) {
   set('downloading');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-grid-us-')), zip = path.join(dir, asset.name);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signal-grid-us-')), zip = path.join(dir, 'paczka.zip'); // stała nazwa, nie z odpowiedzi serwera
+  if (!assetUrlAllowed(asset.url, REPO.split('/')[0])) throw new Error('Paczka spoza wydań tego repozytorium — nie pobieram.');
   const r = await fetch(asset.url, { headers: headers({ Accept: 'application/octet-stream' }) }); // przekierowanie do CDN gubi nagłówek Authorization — tak ma być
   if (!r.ok) throw new Error('Pobieranie paczki: ' + r.status);
-  fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!digestOk(buf, asset.digest)) throw new Error('Suma kontrolna paczki się nie zgadza — aktualizacja odrzucona.');
+  fs.writeFileSync(zip, buf);
   await new Promise((res, rej) => execFile('/usr/bin/ditto', ['-x', '-k', zip, dir], e => e ? rej(e) : res()));
   const found = fs.readdirSync(dir).find(f => f.endsWith('.app'));
   if (!found) throw new Error('Paczka nie zawiera aplikacji (.app)');
@@ -88,7 +92,7 @@ function install(relaunch) {
     return false;
   }
   installing = true;
-  const sh = path.join(os.tmpdir(), 'signal-grid-us-update.sh');
+  const sh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'signal-grid-us-')), 'update.sh'); // nowy katalog 0700: nikt nie podstawi skryptu
   fs.writeFileSync(sh, `#!/bin/bash
 # czeka na zamknięcie aplikacji, podmienia bundle, podpisuje ad-hoc, opcjonalnie uruchamia
 while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
@@ -98,7 +102,7 @@ rm -rf "$OLD.old"
 xattr -cr "$DEST" 2>/dev/null
 codesign --force --deep --sign - "$DEST" 2>/dev/null
 ${relaunch ? 'open "$DEST"' : ''}
-`, { mode: 0o755 });
+`, { mode: 0o700, flag: 'wx' });
   spawn('/bin/bash', [sh, U.staged.appPath, target, target], { detached: true, stdio: 'ignore' }).unref();
   app.quit();
   return true;

@@ -8,7 +8,9 @@ const alpaca = require('./broker/alpaca');
 const valueData = require('./value/data');
 const { createValueAuto, DEFAULTS: VALUE_DEFAULTS } = require('./value/auto');
 const valueList = require('./value/list');
+const sec = require('./security');
 const path = require('path'), fs = require('fs');
+const { fileURLToPath } = require('url');
 
 const SOURCES = [['auto', 'Auto (pierwsze działające)'], ['yahoo', 'Yahoo Finance'], ['alpaca', 'Alpaca (IEX)'], ['twelvedata', 'Twelve Data'], ['eodhd', 'EODHD'], ['stooq', 'Stooq.pl'], ['symulacja', 'Symulacja']];
 const POLL = [2, 5, 10, 15, 30]; // co ile sekund odpytywać (dostawcy z limitami mogą wymusić rzadziej)
@@ -25,7 +27,7 @@ cfg.value = { autoList: true, pinned: [], applied: [], ...VALUE_DEFAULTS, ...(cf
 // 12.2026: użytkownik chce w panelach TYLKO najlepsze okazje ze skanera — jednorazowo zdejmujemy dawne domyślne przypięcia (AAPL, NVDA)
 if (cfg.value.listV !== 2) cfg.value = { ...cfg.value, pinned: [], autoList: true, applied: [], listV: 2 };
 if (!cfg.valueHeld || typeof cfg.valueHeld !== 'object') cfg.valueHeld = {};
-const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch {} };
+const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg), { mode: 0o600 }); } catch {} };
 
 // klucze API (EODHD, Twelve Data, Stooq, Alpaca) — zaszyfrowane safeStorage w pęku kluczy, nigdy nie trafiają do strony
 const keysFile = () => path.join(app.getPath('userData'), 'klucze.bin');
@@ -38,7 +40,7 @@ function getKeys() {
 function setKeys(upd) {
   const k = { ...getKeys() };
   for (const [id, v] of Object.entries(upd || {})) { if (v === null) delete k[id]; else if (typeof v === 'string' && v.trim()) k[id] = v.trim().slice(0, 200); }
-  try { if (!safeStorage.isEncryptionAvailable()) return false; fs.writeFileSync(keysFile(), safeStorage.encryptString(JSON.stringify(k))); keysCache = k; return true; } catch { return false; }
+  try { if (!safeStorage.isEncryptionAvailable()) return false; fs.writeFileSync(keysFile(), safeStorage.encryptString(JSON.stringify(k)), { mode: 0o600 }); keysCache = k; return true; } catch { return false; }
 }
 // Alpaca: osobna para kluczy dla konta papierowego i prawdziwego (alpaca_paper_id/secret, alpaca_live_id/secret)
 function alpacaKeys(mode) { const k = getKeys(); const id = k[`alpaca_${mode}_id`], secret = k[`alpaca_${mode}_secret`]; return id && secret ? { id, secret } : null; }
@@ -48,24 +50,30 @@ feed.configure({ keys: () => ({ ...getKeys(), alpaca: alpacaDataKeys() }), limit
 feed.setEvery(cfg.pollSec * 1000);
 // notowania z procesu głównego → strona
 feed.onRound(r => { if (win && !win.isDestroyed()) win.webContents.send('sg:data:quotes', r); });
-ipcMain.handle('sg:data:start', (e, syms, provider) => feed.start(syms, provider));
-ipcMain.handle('sg:data:chart', (e, sym, iv, opts) => feed.chart(sym, iv, opts));
-ipcMain.handle('sg:data:search', (e, q) => feed.search(q));
-ipcMain.handle('sg:data:poll', () => { feed.pollNow(); return true; });
-ipcMain.handle('sg:data:keys', () => feed.info().map(p => ({ id: p.id, label: p.label, needsKey: p.needsKey, hasKey: p.hasKey })));
-ipcMain.handle('sg:keys:info', () => [...feed.info(), ...['paper', 'live'].map(m => ({ id: 'alpaca_' + m, hasKey: !!alpacaKeys(m) }))]);
-ipcMain.handle('sg:keys:set', (e, d) => {
+// każdy kanał IPC przyjmuje wywołania tylko z okna, dla którego powstał, i tylko gdy jest w nim strona aplikacji
+const PAGE = path.join(__dirname, 'app', 'index.html'), local = f => path.join(__dirname, f);
+const fromPage = e => sec.trustedSender(e, win, PAGE);
+const fromKeys = e => sec.trustedSender(e, keysWin, local('keys.html'));
+const fromToken = e => sec.trustedSender(e, tokenWin, local('token.html'));
+const guard = (ok, fn) => (e, ...a) => { if (!ok(e)) throw new Error('brak dostępu'); return fn(e, ...a); };
+ipcMain.handle('sg:data:start', guard(fromPage, (e, syms, provider) => feed.start(syms, provider)));
+ipcMain.handle('sg:data:chart', guard(fromPage, (e, sym, iv, opts) => feed.chart(sym, iv, opts || {})));
+ipcMain.handle('sg:data:search', guard(fromPage, (e, q) => feed.search(q)));
+ipcMain.handle('sg:data:poll', guard(fromPage, () => { feed.pollNow(); return true; }));
+ipcMain.handle('sg:data:keys', guard(fromPage, () => feed.info().map(p => ({ id: p.id, label: p.label, needsKey: p.needsKey, hasKey: p.hasKey }))));
+ipcMain.handle('sg:keys:info', guard(fromKeys, () => [...feed.info(), ...['paper', 'live'].map(m => ({ id: 'alpaca_' + m, hasKey: !!alpacaKeys(m) }))]));
+ipcMain.handle('sg:keys:set', guard(fromKeys, (e, d) => {
   const ok = d && d.keys && Object.keys(d.keys).length ? setKeys(d.keys) : true;
-  if (d && d.limits) { for (const [id, L] of Object.entries(d.limits)) if (feed.PROVIDERS[id]) cfg.limits[id] = { ...(cfg.limits[id] || {}), ...L }; save(); }
+  if (d && d.limits) { for (const [id, L] of Object.entries(d.limits)) if (Object.hasOwn(feed.PROVIDERS, id)) cfg.limits[id] = { ...(cfg.limits[id] || {}), ...sec.cleanLimits(L) }; save(); }
   if (ok && win) setTimeout(load, 300); // przeładuj, żeby nowy klucz od razu zadziałał
   if (ok && brokerWin) brokerWin.webContents.send('sg:broker:changed');
   if (ok) setTimeout(pushAccount, 1500);
   return ok;
-});
-ipcMain.handle('sg:keys:open', (e, url) => { if (/^https:\/\/(eodhd\.com|twelvedata\.com|stooq\.com|app\.alpaca\.markets|alpaca\.markets)\//.test(url)) shell.openExternal(url); });
+}));
+ipcMain.handle('sg:keys:open', guard(fromKeys, (e, url) => { if (sec.externalAllowed(url)) shell.openExternal(url); }));
 
 let win;
-function load() { win.loadFile(path.join(__dirname, 'app', 'index.html'), { hash: cfg.source }); }
+function load() { win.loadFile(PAGE, { hash: cfg.source }); }
 
 // Przejście na symulację przeładowuje stronę i czyści dane bieżącej sesji z pamięci — najpierw pytamy.
 const SIM_MSG = 'Przejść na symulację?';
@@ -73,7 +81,7 @@ const SIM_DETAIL = 'Sygnały, transakcje papierowe, PnL i świece z bieżącej s
 function confirmSim() {
   return dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Przejdź do symulacji', 'Zostań przy notowaniach'], defaultId: 1, cancelId: 1, message: SIM_MSG, detail: SIM_DETAIL }) === 0;
 }
-ipcMain.on('sg:confirm-sim', e => { e.returnValue = confirmSim(); });
+ipcMain.on('sg:confirm-sim', e => { e.returnValue = fromPage(e) && confirmSim(); });
 
 function setSource(id) {
   if (id === 'symulacja' && cfg.source !== 'symulacja' && !confirmSim()) { buildMenu(); return; }
@@ -219,10 +227,17 @@ function setBroker(mode) {
   pushAccount();
 }
 // tylko okno „Konto Alpaca” może wołać te funkcje
-const fromBroker = e => brokerWin && e.sender === brokerWin.webContents;
+const fromBroker = e => sec.trustedSender(e, brokerWin, local('broker.html'));
 const err = e => ({ ok: false, error: String(e && e.message || e).slice(0, 240) });
 async function brokerCall(e, fn) { if (!fromBroker(e)) return { ok: false, error: 'brak dostępu' }; try { return { ok: true, ...(await fn()) }; } catch (x) { return err(x); } }
 const money = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// szacowana wartość zlecenia w okienku potwierdzenia (cena limitu albo ostatnia znana), żeby zła liczba akcji rzucała się w oczy
+function worth(o) {
+  if (!o.qty) return '';
+  const sym = o.symbol.replace(/\./g, '-'), q = feed.last && feed.last.ok && feed.last.quotes.find(x => x.sym === sym), s = valueData.cached(), v = s && s.list.find(x => x.sym === sym);
+  const px = +o.limit_price || (q && q.price) || (v && v.price);
+  return px > 0 ? `\nSzacowana wartość: ok. ${money(o.qty * px)}` : '\nWartość nieznana: aplikacja nie ma ceny tej spółki.';
+}
 function confirmLive(message, detail) {
   if (cfg.broker !== 'live') return true;
   return dialog.showMessageBoxSync(brokerWin || win, { type: 'warning', buttons: ['Wykonaj (prawdziwe pieniądze)', 'Anuluj'], defaultId: 1, cancelId: 1, message, detail }) === 0;
@@ -243,13 +258,14 @@ ipcMain.handle('sg:broker:symbols', e => brokerCall(e, async () => {
 }));
 ipcMain.handle('sg:broker:order', (e, f) => brokerCall(e, async () => {
   const mode = cfg.broker, o = alpaca.buildOrder(f);
-  const what = `${o.side === 'buy' ? 'KUP' : 'SPRZEDAJ'} ${o.qty ? o.qty + ' szt.' : money(+o.notional)} ${o.symbol} · ${o.type === 'limit' ? 'limit ' + o.limit_price : 'po cenie rynkowej'} · ${o.time_in_force.toUpperCase()}${o.extended_hours ? ' · poza sesją' : ''}`;
+  const what = `${o.side === 'buy' ? 'KUP' : 'SPRZEDAJ'} ${o.qty ? o.qty + ' szt.' : money(+o.notional)} ${o.symbol} · ${o.type === 'limit' ? 'limit ' + o.limit_price : 'po cenie rynkowej'} · ${o.time_in_force.toUpperCase()}${o.extended_hours ? ' · poza sesją' : ''}${worth(o)}`;
   if (!confirmLive('Złożyć zlecenie na prawdziwym koncie?', what)) throw new Error('anulowano');
   const order = await alpaca.place(mode, alpacaKeys(mode), o);
   return { order, mode };
 }));
 ipcMain.handle('sg:broker:cancel', (e, id) => brokerCall(e, async () => { await alpaca.cancel(cfg.broker, alpacaKeys(cfg.broker), id); return {}; }));
 ipcMain.handle('sg:broker:close', (e, sym) => brokerCall(e, async () => {
+  sym = String(sym || '').toUpperCase(); if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(sym)) throw new Error('zły symbol'); // przed pokazaniem w okienku
   // konto papierowe: bez pytania; na żywo: potwierdzenie
   if (!confirmLive(`Zamknąć całą pozycję ${sym} na prawdziwym koncie?`, 'Alpaca złoży zlecenie rynkowe przeciwne do pozycji.')) throw new Error('anulowano');
   return { order: await alpaca.close(cfg.broker, alpacaKeys(cfg.broker), sym) };
@@ -263,7 +279,8 @@ async function pushAccount() {
   const send = x => { if (win && !win.isDestroyed()) win.webContents.send('sg:broker:account', x); };
   if (!k) return send(null);
   acctBusy = true;
-  try { const [a, p] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k)]); send({ mode, ...a, positions: p.length, list: p.map(x => ({ sym: x.sym, qty: x.qty, avg: x.avg, side: x.side, value: mode === 'paper' && !!cfg.valueHeld[x.sym] })), auto: !!cfg.value.on && mode === 'paper', t: Date.now() }); }
+  try { const [a, p] = await Promise.all([alpaca.account(mode, k), alpaca.positions(mode, k)]); const { id, ...acc } = a; send({ mode, ...acc, positions: p.length, // numer konta nie jest stronie potrzebny
+     list: p.map(x => ({ sym: x.sym, qty: x.qty, avg: x.avg, side: x.side, value: mode === 'paper' && !!cfg.valueHeld[x.sym] })), auto: !!cfg.value.on && mode === 'paper', t: Date.now() }); }
   catch (e) { send({ mode, error: String(e && e.message || e).slice(0, 160), t: Date.now() }); }
   finally { acctBusy = false; }
 }
@@ -341,7 +358,7 @@ function setValue(upd) {
   if (['minMargin', 'minScore', 'sellMargin', 'exitScore'].some(k => k in upd)) { valueData.rescore(valueOpt()); syncPanelList(); }
   if (upd.on) valueTick();
 }
-const fromValue = e => valueWin && e.sender === valueWin.webContents;
+const fromValue = e => sec.trustedSender(e, valueWin, local('value.html'));
 async function valueCall(e, fn) { if (!fromValue(e)) return { ok: false, error: 'brak dostępu' }; try { return { ok: true, ...(await fn()) }; } catch (x) { return err(x); } }
 ipcMain.handle('sg:value:state', e => valueCall(e, async () => {
   const last = valueData.cached();
@@ -350,7 +367,7 @@ ipcMain.handle('sg:value:state', e => valueCall(e, async () => {
 }));
 // strona (panele): wycena śledzonych spółek z ostatniego skanu, portfel automatu, progi i dziennik; bez skanu — skan w tle
 ipcMain.handle('sg:value:page', (e, syms) => {
-  if (!win || e.sender !== win.webContents) return { ok: false };
+  if (!fromPage(e)) return { ok: false };
   const want = new Set((Array.isArray(syms) ? syms : []).filter(x => typeof x === 'string').slice(0, 30));
   const last = valueData.cached();
   if ((!last || want.size && [...want].some(s => !last.list.some(x => x.sym === s) && !last.missing?.includes(s))) && !valueMsg) valueScan([...want]).catch(() => {});
@@ -385,7 +402,7 @@ ipcMain.handle('sg:value:watch', (e, sym, name) => valueCall(e, async () => {
 ipcMain.handle('sg:value:buy', (e, sym, qty) => valueCall(e, async () => {
   const mode = cfg.broker, k = alpacaKeys(mode); if (!k) throw new Error('brak kluczy Alpaca dla konta ' + (mode === 'live' ? 'na żywo' : 'papierowego'));
   const o = alpaca.buildOrder({ sym, side: 'buy', by: 'qty', qty: Math.floor(+qty), type: 'market', tif: 'day' });
-  if (!confirmLive('Złożyć zlecenie na prawdziwym koncie?', `KUP ${o.qty} szt. ${o.symbol} po cenie rynkowej · DAY`)) throw new Error('anulowano');
+  if (!confirmLive('Złożyć zlecenie na prawdziwym koncie?', `KUP ${o.qty} szt. ${o.symbol} po cenie rynkowej · DAY${worth(o)}`)) throw new Error('anulowano');
   const order = await alpaca.place(mode, k, o); if (brokerWin) brokerWin.webContents.send('sg:broker:changed');
   return { order, mode };
 }));
@@ -401,8 +418,8 @@ function openTokenWindow() {
   tokenWin.setMenu(null); tokenWin.loadFile(path.join(__dirname, 'token.html'));
   tokenWin.on('closed', () => { tokenWin = null; });
 }
-ipcMain.handle('sg:token:has', () => !!updater.getToken());
-ipcMain.handle('sg:token:set', (e, t) => { const ok = updater.setToken(t); if (ok && t) setTimeout(() => updater.check({ manual: true }), 300); return ok; });
+ipcMain.handle('sg:token:has', guard(fromToken, () => !!updater.getToken()));
+ipcMain.handle('sg:token:set', guard(fromToken, (e, t) => { const ok = updater.setToken(t); if (ok && t) setTimeout(() => updater.check({ manual: true }), 300); return ok; }));
 // status aktualizacji widoczny w oknie (dymek w prawym dolnym rogu)
 function showUpdate(U) {
   const v = app.getVersion(), q = JSON.stringify;
@@ -424,14 +441,12 @@ function create() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   win.on('page-title-updated', e => e.preventDefault()); // tytuł okna zawsze „Signal Grid US”
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
   win.webContents.on('did-finish-load', () => { win.webContents.executeJavaScript(HOOK).catch(() => {}); setTimeout(pushAccount, 800); setTimeout(syncPanelList, 1500); });
   win.webContents.on('console-message', (...a) => {
     const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
     if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }
     else if (typeof msg === 'string' && msg.startsWith('SG_FIT ')) { const v = msg.slice(7) === '1'; if (v !== fitPanels) { fitPanels = v; buildMenu(); } }
-    else if (typeof msg === 'string' && msg.startsWith('SG_LAYOUTS ')) { try { layouts = JSON.parse(msg.slice(11)); buildMenu(); } catch {} }
+    else if (typeof msg === 'string' && msg.startsWith('SG_LAYOUTS ')) { try { layouts = sec.cleanLayouts(JSON.parse(msg.slice(11))); buildMenu(); } catch {} }
   });
   // przełącznik źródła na stronie zmienia hash → zapamiętaj go
   win.webContents.on('did-navigate-in-page', (e, url) => { const h = new URL(url).hash.slice(1); if (SOURCES.some(s => s[0] === h) && h !== cfg.source) { cfg.source = h; save(); buildMenu(); } });
@@ -456,6 +471,15 @@ function create() {
 }
 
 app.setName(NAME);
+// dotyczy każdego okna: żadnych nowych okien, webview ani uprawnień; nawigacja tylko w obrębie tej samej strony aplikacji (przeładowanie)
+app.on('web-contents-created', (e, wc) => {
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-attach-webview', ev => ev.preventDefault());
+  const stay = ev => { let cur = ''; try { cur = fileURLToPath(new URL(wc.getURL())); } catch {} if (!cur || !sec.isAppPage(ev.url, cur)) ev.preventDefault(); };
+  wc.on('will-navigate', stay); wc.on('will-redirect', stay); wc.on('will-frame-navigate', stay);
+  wc.session.setPermissionRequestHandler((w, p, cb) => cb(false));
+  wc.session.setPermissionCheckHandler(() => false);
+});
 app.setAboutPanelOptions({ applicationName: NAME, applicationVersion: app.getVersion(), iconPath: path.join(__dirname, 'icon.png') });
 // przy uruchomieniu ze źródeł (npm start) Dock pokazuje ikonę Electron — podmieniamy na naszą
 app.whenReady().then(() => { if (!app.isPackaged && app.dock) { try { app.dock.setIcon(path.join(__dirname, 'icon.png')); } catch {} } });

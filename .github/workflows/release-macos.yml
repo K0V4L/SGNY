@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read   # budowa (z kodem zależności npm) nie może nic zapisać w repozytorium; publikuje osobne zadanie niżej
 
 concurrency:
   group: release-macos
@@ -20,8 +20,12 @@ jobs:
     # Intel (macos-15-intel): maszyny macOS arm64 bywają przeciążone (12.2026 dwa przebiegi anulowane po 15 min w kolejce).
     # Paczki arm64 i x64 i tak buduje electron-packager na jednej maszynie.
     runs-on: macos-15-intel
+    outputs:
+      ver: ${{ steps.ver.outputs.ver }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +43,11 @@ jobs:
 
       - name: Instalacja zależności
         working-directory: macos
-        run: npm ci
+        run: npm ci --ignore-scripts   # skrypty instalacyjne zależności nie są potrzebne do paczki
+
+      - name: Testy
+        working-directory: macos
+        run: npm test
 
       - name: Budowa paczek (Apple Silicon i Intel)
         working-directory: macos
@@ -56,13 +64,36 @@ jobs:
           done
           ls -la *.zip
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paczki
+          path: macos/out/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: paczki
+          path: paczki
+
       - name: Publikacja wydania
         env:
           GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.build.outputs.ver }}
         run: |
-          VER="${{ steps.ver.outputs.ver }}"
           NOTES="$(git log -1 --pretty=%B)"
-          gh release create "v$VER" macos/out/Signal-Grid-US-macOS-arm64.zip macos/out/Signal-Grid-US-macOS-x64.zip macos/INSTALACJA.txt macos/LEGENDA.txt \
+          gh release create "v$VER" paczki/Signal-Grid-US-macOS-arm64.zip paczki/Signal-Grid-US-macOS-x64.zip macos/INSTALACJA.txt macos/LEGENDA.txt \
             --title "Signal Grid US $VER" \
             --notes "$NOTES" \
-            --target "${{ github.sha }}"
+            --target "$GITHUB_SHA"

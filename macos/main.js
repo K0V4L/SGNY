@@ -443,6 +443,7 @@ function create() {
   win.on('page-title-updated', e => e.preventDefault()); // tytuł okna zawsze „Signal Grid US”
   win.webContents.on('did-finish-load', () => { win.webContents.executeJavaScript(HOOK).catch(() => {}); setTimeout(pushAccount, 800); setTimeout(syncPanelList, 1500); });
   win.webContents.on('console-message', (...a) => {
+    if (!sec.isAppPage(win.webContents.getURL(), PAGE)) return; // polecenia przyjmujemy tylko od własnej strony
     const msg = typeof a[0] === 'object' && a[0].message !== undefined ? a[0].message : a[2];
     if (typeof msg === 'string' && msg.startsWith('SG_SIGNAL ')) { try { notifySignal(JSON.parse(msg.slice(10))); } catch {} }
     else if (typeof msg === 'string' && msg.startsWith('SG_FIT ')) { const v = msg.slice(7) === '1'; if (v !== fitPanels) { fitPanels = v; buildMenu(); } }

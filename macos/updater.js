@@ -11,6 +11,8 @@ const API = `https://api.github.com/repos/${REPO}/releases/latest`;
 // Paczki w wydaniu: Signal-Grid-US-macOS-arm64.zip i Signal-Grid-US-macOS-x64.zip (z „Signal Grid US.app”).
 const ASSET = 'Signal-Grid-US-macOS-' + (process.arch === 'arm64' ? 'arm64' : 'x64');
 
+const BUNDLE = 'Signal Grid US.app';
+
 const tokenFile = () => path.join(app.getPath('userData'), 'token.bin');
 function getToken() {
   try { const b = fs.readFileSync(tokenFile()); return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : ''; } catch { return ''; }
@@ -42,8 +44,9 @@ async function check({ manual = false, auto = true } = {}) {
     if (r.status === 404 || r.status === 401) throw new Error(getToken() ? 'Token nie ma dostępu do repozytorium (sprawdź uprawnienie Contents: read).' : 'Repozytorium jest prywatne — ustaw token GitHub w menu Aktualizacje.');
     if (!r.ok) throw new Error('GitHub odpowiedział ' + r.status);
     const rel = await r.json();
-    const ver = rel.tag_name.replace(/^v/, '');
-    const asset = (rel.assets || []).find(a => a.name.includes(ASSET) && a.name.endsWith('.zip'));
+    const ver = String(rel.tag_name).replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(ver)) throw new Error('Nieprawidłowy numer wersji wydania.');
+    const asset = (rel.assets || []).find(a => a.name === ASSET + '.zip');
     U.latest = { ver, notes: rel.body || '', asset };
     if (!newer(ver, app.getVersion())) { set('current'); if (manual) dialog.showMessageBox({ message: `Masz najnowszą wersję (${app.getVersion()}).` }); return; }
     if (!asset) throw new Error(`Wydanie ${ver} nie ma paczki dla ${ASSET}.`);
@@ -65,8 +68,8 @@ async function download(asset, ver) {
   if (!digestOk(buf, asset.digest)) throw new Error('Suma kontrolna paczki się nie zgadza — aktualizacja odrzucona.');
   fs.writeFileSync(zip, buf);
   await new Promise((res, rej) => execFile('/usr/bin/ditto', ['-x', '-k', zip, dir], e => e ? rej(e) : res()));
-  const found = fs.readdirSync(dir).find(f => f.endsWith('.app'));
-  if (!found) throw new Error('Paczka nie zawiera aplikacji (.app)');
+  const found = fs.readdirSync(dir).find(f => f === BUNDLE);
+  if (!found) throw new Error(`Paczka nie zawiera ${BUNDLE}`);
   const appPath = path.join(dir, found);
   U.staged = { ver, appPath };
   set('ready');
